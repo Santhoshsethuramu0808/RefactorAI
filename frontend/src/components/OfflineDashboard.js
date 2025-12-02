@@ -1,0 +1,263 @@
+import React, { useState, useEffect } from 'react';
+import { Row, Col, Card, Button, Table, Badge, Alert } from 'react-bootstrap';
+import { useNavigate } from 'react-router-dom';
+import { useOffline } from '../hooks/useOffline';
+import Layout from './Layout';
+import { FaCloud, FaCloudDownloadAlt, FaSync, FaTrash, FaDatabase, FaInfoCircle } from 'react-icons/fa';
+
+const OfflineDashboard = () => {
+  const { 
+    getOfflineSubmissions, 
+    getOfflineReviews, 
+    clearAll, 
+    getStorageInfo, 
+    isOnline,
+    status
+  } = useOffline();
+  
+  const [submissions, setSubmissions] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [storageInfo, setStorageInfo] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const navigate = useNavigate();
+
+  const loadOfflineData = () => {
+    setSubmissions(getOfflineSubmissions());
+    setReviews(getOfflineReviews());
+    setStorageInfo(getStorageInfo());
+  };
+
+  useEffect(() => {
+    loadOfflineData();
+  }, []);
+
+  const handleSync = () => {
+    // In a real implementation, this would sync with the server
+    // For now, just show a message
+    alert('In a real implementation, this would sync your offline data with the server when online.');
+  };
+
+  const handleClearAll = () => {
+    if (window.confirm('Are you sure you want to clear all offline data? This cannot be undone.')) {
+      clearAll();
+      loadOfflineData();
+    }
+  };
+
+  const getSeverityColor = (severity) => {
+    const colors = {
+      low: 'success',
+      medium: 'warning',
+      high: 'danger',
+      critical: 'danger'
+    };
+    return colors[severity] || 'secondary';
+  };
+
+  return (
+    <Layout>
+      <div className="mb-4 d-flex justify-content-between align-items-center">
+        <div>
+          <h2><FaCloud className="me-2" />Offline Dashboard</h2>
+          <p className="text-muted">Manage your code reviews when offline</p>
+        </div>
+        <Badge bg={isOnline ? "success" : "warning"}>
+          <FaCloud className={`me-1 ${!isOnline ? 'opacity-50' : ''}`} />
+          {status.charAt(0).toUpperCase() + status.slice(1)}
+        </Badge>
+      </div>
+
+      {status === 'online' && (
+        <Alert variant="info">
+          <FaInfoCircle className="me-2" />
+          You are currently online. Any offline data will be synced automatically.
+        </Alert>
+      )}
+
+      <Row className="mb-4">
+        <Col md={3} className="mb-3 mb-md-0">
+          <Card className="text-center h-100">
+            <Card.Body>
+              <div className="mb-3">
+                <FaDatabase className="text-primary fs-1" />
+              </div>
+              <h3>{storageInfo?.totalItems || 0}</h3>
+              <p className="text-muted mb-0">Offline Items</p>
+            </Card.Body>
+          </Card>
+        </Col>
+        <Col md={3} className="mb-3 mb-md-0">
+          <Card className="text-center h-100">
+            <Card.Body>
+              <div className="mb-3">
+                <FaCloud className="text-info fs-1" />
+              </div>
+              <h3>{submissions.length}</h3>
+              <p className="text-muted mb-0">Submissions</p>
+            </Card.Body>
+          </Card>
+        </Col>
+        <Col md={3} className="mb-3 mb-md-0">
+          <Card className="text-center h-100">
+            <Card.Body>
+              <div className="mb-3">
+                <FaCloudDownloadAlt className="text-success fs-1" />
+              </div>
+              <h3>{reviews.length}</h3>
+              <p className="text-muted mb-0">Reviews</p>
+            </Card.Body>
+          </Card>
+        </Col>
+        <Col md={3}>
+          <Card className="text-center h-100">
+            <Card.Body>
+              <div className="mb-3">
+                <FaDatabase className="text-warning fs-1" />
+              </div>
+              <h3>{storageInfo?.approximateSizeMB || '0.00'} MB</h3>
+              <p className="text-muted mb-0">Storage Used</p>
+            </Card.Body>
+          </Card>
+        </Col>
+      </Row>
+
+      <Row>
+        <Col lg={8}>
+          <Card className="mb-4">
+            <Card.Header className="d-flex justify-content-between align-items-center">
+              <h5><FaCloud className="me-2" />Offline Submissions</h5>
+              <div className="d-flex gap-2">
+                {status === 'online' && (
+                  <Button 
+                    variant="primary" 
+                    size="sm"
+                    onClick={handleSync}
+                    disabled={refreshing}
+                  >
+                    <FaSync className="me-1" />
+                    Sync Now
+                  </Button>
+                )}
+              </div>
+            </Card.Header>
+            <Card.Body>
+              {submissions.length === 0 ? (
+                <div className="text-center py-4">
+                  <FaCloud className="text-muted fs-1 mb-3" />
+                  <h5>No offline submissions</h5>
+                  <p className="text-muted mb-0">Your code submissions will appear here when offline</p>
+                </div>
+              ) : (
+                <Table responsive hover>
+                  <thead>
+                    <tr>
+                      <th>Title</th>
+                      <th>Language</th>
+                      <th>Review Type</th>
+                      <th>Date</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {submissions.map((submission) => (
+                      <tr key={submission.id}>
+                        <td>
+                          <div className="fw-bold">{submission.title}</div>
+                          <small className="text-muted">ID: {submission.id.split('_').pop()}</small>
+                        </td>
+                        <td>
+                          <Badge bg="info">{submission.language.toUpperCase()}</Badge>
+                        </td>
+                        <td>
+                          <Badge bg="secondary">{submission.reviewType}</Badge>
+                        </td>
+                        <td>
+                          <small>{new Date(submission.createdAt).toLocaleDateString()}</small>
+                        </td>
+                        <td>
+                          <Badge bg="warning">Offline</Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              )}
+            </Card.Body>
+          </Card>
+        </Col>
+
+        <Col lg={4}>
+          <Card className="mb-4">
+            <Card.Header>
+              <h5><FaInfoCircle className="me-2" />Offline Information</h5>
+            </Card.Header>
+            <Card.Body>
+              <div className="mb-3">
+                <h6>How Offline Mode Works</h6>
+                <p className="text-muted small">
+                  When you're offline, you can continue to submit code for review. 
+                  Your submissions will be stored locally and synced when you come online.
+                </p>
+              </div>
+              
+              <div className="mb-3">
+                <h6>Storage Information</h6>
+                <p className="text-muted small">
+                  <strong>Total Items:</strong> {storageInfo?.totalItems || 0}<br />
+                  <strong>Size:</strong> {storageInfo?.approximateSizeMB || '0.00'} MB<br />
+                  <strong>Browser Limit:</strong> Browser storage limits vary
+                </p>
+              </div>
+              
+              <div className="d-grid gap-2">
+                <Button 
+                  variant="outline-danger" 
+                  size="sm"
+                  onClick={handleClearAll}
+                  disabled={submissions.length === 0 && reviews.length === 0}
+                >
+                  <FaTrash className="me-1" />
+                  Clear All Offline Data
+                </Button>
+                
+                <Button 
+                  variant="outline-primary" 
+                  size="sm"
+                  onClick={() => navigate('/editor')}
+                >
+                  <FaCloud className="me-1" />
+                  Create Offline Submission
+                </Button>
+              </div>
+            </Card.Body>
+          </Card>
+
+          {reviews.length > 0 && (
+            <Card>
+              <Card.Header>
+                <h5><FaCloudDownloadAlt className="me-2" />Offline Reviews</h5>
+              </Card.Header>
+              <Card.Body>
+                <div className="d-flex flex-column gap-2">
+                  {reviews.map((review, index) => (
+                    <div key={index} className="border p-3 rounded">
+                      <div className="d-flex justify-content-between">
+                        <strong>Review {index + 1}</strong>
+                        <Badge bg="warning">Offline</Badge>
+                      </div>
+                      <small className="text-muted">
+                        For submission ID: {review.submissionId}
+                      </small>
+                    </div>
+                  ))}
+                </div>
+              </Card.Body>
+            </Card>
+          )}
+        </Col>
+      </Row>
+    </Layout>
+  );
+};
+
+export default OfflineDashboard;
