@@ -1,0 +1,108 @@
+/* Main App container */
+.App {
+  text-align: left;
+  min-height: 100vh;
+}
+
+/* Remove default styling that conflicts with our new design */
+.App-logo {
+  height: 40vmin;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .App-logo {
+    animation: App-logo-spin infinite 20s linear;
+  }
+}
+
+.App-link {
+  color: #61dafb;
+}
+
+@keyframes App-logo-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Additional global styles */
+body {
+  overflow-x: hidden;
+  height: 100%;
+}
+
+/* Prevent layout thrashing */
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Custom scrollbar for better UX */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
+
+/* Dark theme scrollbar */
+[data-theme='dark'] ::-webkit-scrollbar-track {
+  background: #2d2d2d;
+}
+
+[data-theme='dark'] ::-webkit-scrollbar-thumb {
+  background: #555;
+}
+
+[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+  background: #666;
+}
+
+/* Fix for Monaco Editor container */
+.editor-container {
+  height: 100% !important;
+  overflow: hidden;
+  border-radius: var(--border-radius);
+}
+
+.monaco-editor,
+.monaco-editor .overflow-guard {
+  border-radius: var(--border-radius) !important;
+}
+
+/* Prevent ResizeObserver errors */
+.card {
+  contain: layout style paint;
+}
+
+/* Ensure sidebar and main content don't cause layout issues */
+.sidebar, .main-content {
+  min-height: 100vh;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+/* Smooth scrolling for better UX */
+* {
+  scroll-behavior: smooth;
+}
+
+/* Optimize for performance */
+img {
+  max-inline-size: 100%;
+  block-size: auto;
+}
