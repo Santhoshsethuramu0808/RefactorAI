@@ -7,12 +7,15 @@ from bson import ObjectId
 db = SQLAlchemy()
 
 # Import MongoDB models for user persistence
-from mongodb_models import User as MongoUser
+# Using lazy import to avoid circular import issues during deployment
+def get_mongo_user():
+    from mongodb_models import User as MongoUser
+    return MongoUser
 
 class User:
     """Hybrid User class that uses MongoDB for persistence but maintains compatibility with existing code"""
 
-    def __init__(self, email=None, password_hash=None, first_name=None, last_name=None, role='user', is_active=True, created_at=None, last_login_at=None, theme='light', language_preference='en', total_reviews=0, languages_used=None, improvement_trends=None):
+    def __init__(self, email=None, password_hash=None, first_name=None, last_name=None, role='user', is_active=True, created_at=None, last_login_at=None, theme='light', language_preference='en', total_reviews=0, languages_used=None, improvement_trends=None, bio='', email_notifications=True, push_notifications=False, sms_notifications=False, profile_visibility='public', two_factor_auth=False):
         self.id = None  # Will be set when retrieved from MongoDB
         self.email = email
         self.password_hash = password_hash
@@ -28,12 +31,21 @@ class User:
         self.languages_used = languages_used or []
         self.improvement_trends = improvement_trends or {}
 
+        # Settings fields
+        self.bio = bio
+        self.email_notifications = email_notifications
+        self.push_notifications = push_notifications
+        self.sms_notifications = sms_notifications
+        self.profile_visibility = profile_visibility
+        self.two_factor_auth = two_factor_auth
+
         # Internal storage for MongoDB document
         self._mongo_doc = None
 
     @staticmethod
     def query():
         """Provide a way to query users, using MongoDB"""
+        MongoUser = get_mongo_user()  # Lazy import
         class UserQuery:
             def filter_by(self, **kwargs):
                 # For email filtering
@@ -54,7 +66,13 @@ class User:
                             language_preference=user_doc.language_preference,
                             total_reviews=user_doc.total_reviews,
                             languages_used=user_doc.languages_used,
-                            improvement_trends=user_doc.improvement_trends
+                            improvement_trends=user_doc.improvement_trends,
+                            bio=getattr(user_doc, 'bio', ''),
+                            email_notifications=getattr(user_doc, 'email_notifications', True),
+                            push_notifications=getattr(user_doc, 'push_notifications', False),
+                            sms_notifications=getattr(user_doc, 'sms_notifications', False),
+                            profile_visibility=getattr(user_doc, 'profile_visibility', 'public'),
+                            two_factor_auth=getattr(user_doc, 'two_factor_auth', False)
                         )
                         user_obj.id = user_doc.id
                         user_obj._mongo_doc = user_doc.doc
@@ -78,7 +96,13 @@ class User:
                         language_preference=user_doc.language_preference,
                         total_reviews=user_doc.total_reviews,
                         languages_used=user_doc.languages_used,
-                        improvement_trends=user_doc.improvement_trends
+                        improvement_trends=user_doc.improvement_trends,
+                        bio=getattr(user_doc, 'bio', ''),
+                        email_notifications=getattr(user_doc, 'email_notifications', True),
+                        push_notifications=getattr(user_doc, 'push_notifications', False),
+                        sms_notifications=getattr(user_doc, 'sms_notifications', False),
+                        profile_visibility=getattr(user_doc, 'profile_visibility', 'public'),
+                        two_factor_auth=getattr(user_doc, 'two_factor_auth', False)
                     )
                     user_obj.id = user_doc.id
                     user_obj._mongo_doc = user_doc.doc
@@ -111,11 +135,18 @@ class User:
             'language_preference': self.language_preference,
             'total_reviews': self.total_reviews,
             'languages_used': self.languages_used,
-            'improvement_trends': self.improvement_trends
+            'improvement_trends': self.improvement_trends,
+            'bio': self.bio,
+            'email_notifications': self.email_notifications,
+            'push_notifications': self.push_notifications,
+            'sms_notifications': self.sms_notifications,
+            'profile_visibility': self.profile_visibility,
+            'two_factor_auth': self.two_factor_auth
         }
 
     def save(self):
         """Save the user to MongoDB"""
+        MongoUser = get_mongo_user()  # Lazy import
         user_data = {
             'email': self.email,
             'password_hash': self.password_hash,
@@ -129,7 +160,13 @@ class User:
             'language_preference': self.language_preference,
             'total_reviews': self.total_reviews,
             'languages_used': self.languages_used,
-            'improvement_trends': self.improvement_trends
+            'improvement_trends': self.improvement_trends,
+            'bio': self.bio,
+            'email_notifications': self.email_notifications,
+            'push_notifications': self.push_notifications,
+            'sms_notifications': self.sms_notifications,
+            'profile_visibility': self.profile_visibility,
+            'two_factor_auth': self.two_factor_auth
         }
 
         # If this is a new user (no ID), create it
@@ -152,12 +189,46 @@ class MockQueryResult:
     def first(self):
         return self.items[0] if self.items else None
 
-# Import MongoDB models
-from mongodb_models import Project as MongoProject, CodeSubmission as MongoCodeSubmission, \
-    Review as MongoReview, Team as MongoTeam, TeamMember as MongoTeamMember, \
-    TeamProject as MongoTeamProject, GitHubRepo as MongoGitHubRepo, \
-    GitHubIntegration as MongoGitHubIntegration, CodeReview as MongoCodeReview, \
-    Log as MongoLog
+# Import MongoDB models with lazy loading to avoid circular imports
+def get_mongo_project():
+    from mongodb_models import Project as MongoProject
+    return MongoProject
+
+def get_mongo_code_submission():
+    from mongodb_models import CodeSubmission as MongoCodeSubmission
+    return MongoCodeSubmission
+
+def get_mongo_review():
+    from mongodb_models import Review as MongoReview
+    return MongoReview
+
+def get_mongo_team():
+    from mongodb_models import Team as MongoTeam
+    return MongoTeam
+
+def get_mongo_team_member():
+    from mongodb_models import TeamMember as MongoTeamMember
+    return MongoTeamMember
+
+def get_mongo_team_project():
+    from mongodb_models import TeamProject as MongoTeamProject
+    return MongoTeamProject
+
+def get_mongo_github_repo():
+    from mongodb_models import GitHubRepo as MongoGitHubRepo
+    return MongoGitHubRepo
+
+def get_mongo_github_integration():
+    from mongodb_models import GitHubIntegration as MongoGitHubIntegration
+    return MongoGitHubIntegration
+
+def get_mongo_code_review():
+    from mongodb_models import CodeReview as MongoCodeReview
+    return MongoCodeReview
+
+def get_mongo_log():
+    from mongodb_models import Log as MongoLog
+    return MongoLog
 
 
 class Project:
@@ -173,6 +244,7 @@ class Project:
 
     @staticmethod
     def query():
+        MongoProject = get_mongo_project()  # Lazy import
         class ProjectQuery:
             def filter_by(self, **kwargs):
                 # For user_id filtering
@@ -211,6 +283,7 @@ class Project:
 
     def save(self):
         """Save the project to MongoDB"""
+        MongoProject = get_mongo_project()  # Lazy import
         project_data = {
             'user_id': self.user_id,
             'name': self.name,
@@ -259,6 +332,7 @@ class CodeSubmission:
 
     @staticmethod
     def query():
+        MongoCodeSubmission = get_mongo_code_submission()  # Lazy import
         class CodeSubmissionQuery:
             def filter_by(self, **kwargs):
                 # For user_id filtering
@@ -311,6 +385,7 @@ class CodeSubmission:
 
     def save(self):
         """Save the code submission to MongoDB"""
+        MongoCodeSubmission = get_mongo_code_submission()  # Lazy import
         submission_data = {
             'user_id': self.user_id,
             'project_id': ObjectId(self.project_id) if self.project_id else None,
@@ -373,6 +448,7 @@ class Review:
 
     @staticmethod
     def query():
+        MongoReview = get_mongo_review()  # Lazy import
         class ReviewQuery:
             def filter_by(self, **kwargs):
                 # For submission_id filtering
@@ -419,6 +495,7 @@ class Review:
 
     def save(self):
         """Save the review to MongoDB"""
+        MongoReview = get_mongo_review()  # Lazy import
         review_data = {
             'submission_id': self.submission_id,
             'user_id': self.user_id,
@@ -468,6 +545,7 @@ class Team:
 
     @staticmethod
     def query():
+        MongoTeam = get_mongo_team()  # Lazy import
         class TeamQuery:
             def filter_by(self, **kwargs):
                 # For created_by filtering
@@ -506,6 +584,7 @@ class Team:
 
     def save(self):
         """Save the team to MongoDB"""
+        MongoTeam = get_mongo_team()  # Lazy import
         team_data = {
             'name': self.name,
             'description': self.description,
@@ -544,6 +623,7 @@ class TeamMember:
 
     @staticmethod
     def query():
+        MongoTeamMember = get_mongo_team_member()  # Lazy import
         class TeamMemberQuery:
             def filter_by(self, **kwargs):
                 # For team_id filtering
@@ -566,6 +646,7 @@ class TeamMember:
 
     def save(self):
         """Save the team member to MongoDB"""
+        MongoTeamMember = get_mongo_team_member()  # Lazy import
         member_data = {
             'team_id': self.team_id,
             'user_id': self.user_id,
@@ -582,6 +663,7 @@ class TeamMember:
 
     def delete(self):
         """Remove the team member from MongoDB"""
+        MongoTeamMember = get_mongo_team_member()  # Lazy import
         if self.id and self.team_id and self.user_id:
             return MongoTeamMember.delete(self.team_id, self.user_id)
         return False
@@ -699,6 +781,7 @@ class CodeReview:
 
     def save(self):
         """Save the code review to MongoDB"""
+        MongoCodeReview = get_mongo_code_review()  # Lazy import
         review_data = {
             'user_id': self.user_id,
             'project_id': self.project_id,
@@ -723,6 +806,7 @@ class CodeReview:
 
     def update_status(self, status, started_at=None, completed_at=None):
         """Update the status of the code review"""
+        MongoCodeReview = get_mongo_code_review()  # Lazy import
         self.status = status
         self.started_at = started_at
         self.completed_at = completed_at
@@ -759,6 +843,7 @@ class Log:
 
     def save(self):
         """Save the log to MongoDB"""
+        MongoLog = get_mongo_log()  # Lazy import
         log_data = {
             'user_id': self.user_id,
             'action': self.action,

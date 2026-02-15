@@ -3,13 +3,22 @@ import { useNavigate } from 'react-router-dom';
 import { useNotifications } from '../components/NotificationSystem';
 import Layout from './Layout';
 import { adminAPI } from '../services/api';
-import { Row, Col, Card, Button, ListGroup, Badge, Table } from 'react-bootstrap';
+import { Row, Col, Card, Button, ListGroup, Badge, Table, Modal, Form } from 'react-bootstrap';
 import { FaChartBar, FaUsers, FaCode, FaHistory, FaSync, FaTerminal, FaWhatsapp } from 'react-icons/fa';
 import { formatToIST } from '../utils/dateUtils';
 
 const AdminDashboard = () => {
   const [analytics, setAnalytics] = useState({});
   const [recentActivity, setRecentActivity] = useState([]);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportData, setReportData] = useState({
+    type: 'General Report',
+    title: '',
+    description: '',
+    priority: 'normal',
+    category: 'general'
+  });
+  const [isSending, setIsSending] = useState(false);
   const navigate = useNavigate();
   const { addNotification } = useNotifications();
 
@@ -27,6 +36,44 @@ const AdminDashboard = () => {
   useEffect(() => {
     fetchAnalytics();
   }, [fetchAnalytics]);
+
+  const handleSendReportToDevs = () => {
+    setShowReportModal(true);
+  };
+
+  const handleReportChange = (field, value) => {
+    setReportData(prev => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+
+  const handleSubmitReport = async () => {
+    // Format the report message
+    const reportMessage = `🚨 *NEW REPORT ALERT*\n\n*Type:* ${reportData.type}\n*Title:* ${reportData.title}\n*Category:* ${reportData.category}\n*Priority:* ${reportData.priority}\n\n*Description:*\n${reportData.description}\n\n_Reported via Admin Panel_`;
+
+    // URL encode the message
+    const encodedMessage = encodeURIComponent(reportMessage);
+
+    // Open WhatsApp click-to-chat for each developer number
+    const developerNumbers = ['918489735823', '917810020211', '918667664878', '919042643515'];
+
+    developerNumbers.forEach(number => {
+      const whatsappUrl = `https://wa.me/${number}?text=${encodedMessage}`;
+      window.open(whatsappUrl, '_blank'); // Opens in new tab/window
+    });
+
+    // Show success notification
+    addNotification('WhatsApp messages opened for developers!', 'success');
+    setShowReportModal(false);
+    setReportData({
+      type: 'General Report',
+      title: '',
+      description: '',
+      priority: 'normal',
+      category: 'general'
+    });
+  };
 
   return (
     <Layout>
@@ -170,39 +217,13 @@ const AdminDashboard = () => {
                   </Button>
                 </Col>
                 <Col md={4}>
-                  <div className="dropdown">
-                    <button
-                      className="btn btn-outline-success w-100 mb-2 d-flex align-items-center justify-content-center dropdown-toggle"
-                      type="button"
-                      id="whatsappDropdown"
-                      data-bs-toggle="dropdown"
-                      aria-expanded="false"
-                    >
-                      <FaWhatsapp className="me-2" /> Report to Devs
-                    </button>
-                    <ul className="dropdown-menu" aria-labelledby="whatsappDropdown">
-                      <li>
-                        <a className="dropdown-item" href="https://wa.me/918489735823" target="_blank" rel="noopener noreferrer">
-                          <FaWhatsapp className="me-2" /> +91 84897 35823
-                        </a>
-                      </li>
-                      <li>
-                        <a className="dropdown-item" href="https://wa.me/917810020211" target="_blank" rel="noopener noreferrer">
-                          <FaWhatsapp className="me-2" /> +91 78100 20211
-                        </a>
-                      </li>
-                      <li>
-                        <a className="dropdown-item" href="https://wa.me/918667664878" target="_blank" rel="noopener noreferrer">
-                          <FaWhatsapp className="me-2" /> +91 86676 64878
-                        </a>
-                      </li>
-                      <li>
-                        <a className="dropdown-item" href="https://wa.me/919042643515" target="_blank" rel="noopener noreferrer">
-                          <FaWhatsapp className="me-2" /> +91 90426 43515
-                        </a>
-                      </li>
-                    </ul>
-                  </div>
+                  <Button
+                    variant="outline-success"
+                    className="w-100 mb-2 d-flex align-items-center justify-content-center"
+                    onClick={handleSendReportToDevs}
+                  >
+                    <FaWhatsapp className="me-2" /> Report to Devs
+                  </Button>
                 </Col>
                 <Col md={4}>
                   <Button variant="outline-secondary" className="w-100 mb-2" onClick={fetchAnalytics}>
@@ -214,6 +235,102 @@ const AdminDashboard = () => {
           </Card>
         </Col>
       </Row>
+      {/* Report to Developers Modal */}
+      <Modal show={showReportModal} onHide={() => setShowReportModal(false)} size="lg">
+        <Modal.Header closeButton>
+          <Modal.Title>Report to Developers</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <Form>
+            <Form.Group className="mb-3">
+              <Form.Label>Report Type</Form.Label>
+              <Form.Select
+                value={reportData.type}
+                onChange={(e) => handleReportChange('type', e.target.value)}
+              >
+                <option value="General Report">General Report</option>
+                <option value="Bug Report">Bug Report</option>
+                <option value="Feature Request">Feature Request</option>
+                <option value="System Issue">System Issue</option>
+                <option value="Security Concern">Security Concern</option>
+                <option value="Performance Issue">Performance Issue</option>
+              </Form.Select>
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label>Title</Form.Label>
+              <Form.Control
+                type="text"
+                placeholder="Enter report title"
+                value={reportData.title}
+                onChange={(e) => handleReportChange('title', e.target.value)}
+              />
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label>Description</Form.Label>
+              <Form.Control
+                as="textarea"
+                rows={4}
+                placeholder="Enter detailed description of the issue or request"
+                value={reportData.description}
+                onChange={(e) => handleReportChange('description', e.target.value)}
+              />
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label>Category</Form.Label>
+              <Form.Select
+                value={reportData.category}
+                onChange={(e) => handleReportChange('category', e.target.value)}
+              >
+                <option value="general">General</option>
+                <option value="bug">Bug</option>
+                <option value="feature">Feature</option>
+                <option value="security">Security</option>
+                <option value="performance">Performance</option>
+                <option value="usability">Usability</option>
+                <option value="other">Other</option>
+              </Form.Select>
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label>Priority</Form.Label>
+              <Form.Select
+                value={reportData.priority}
+                onChange={(e) => handleReportChange('priority', e.target.value)}
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </Form.Select>
+            </Form.Group>
+          </Form>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={() => setShowReportModal(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="success"
+            onClick={handleSubmitReport}
+            disabled={isSending || !reportData.title.trim() || !reportData.description.trim()}
+          >
+            {isSending ? (
+              <>
+                <span className="spinner-border spinner-border-sm me-2"></span>
+                Sending...
+              </>
+            ) : (
+              <>
+                <FaWhatsapp className="me-2" />
+                Send via WhatsApp
+              </>
+            )}
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </Layout>
   );
 };

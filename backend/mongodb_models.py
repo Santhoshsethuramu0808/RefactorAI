@@ -4,16 +4,17 @@ This file contains MongoDB-based models to replace the traditional SQLAlchemy mo
 for persistent storage of user and admin data.
 """
 from utils.mongodb_utils import (
-    users_collection, projects_collection, code_submissions_collection,
-    reviews_collection, teams_collection, team_members_collection,
-    team_projects_collection, github_repos_collection,
-    github_integrations_collection, code_reviews_collection, logs_collection,
-    tickets_collection, UserDocument, db
+    get_users_collection, get_projects_collection, get_code_submissions_collection,
+    get_reviews_collection, get_teams_collection, get_team_members_collection,
+    get_team_projects_collection, get_github_repos_collection,
+    get_github_integrations_collection, get_code_reviews_collection, get_logs_collection,
+    get_tickets_collection, get_notifications_collection, UserDocument, get_db
 )
 from bson import ObjectId
 from datetime import datetime
 from werkzeug.security import generate_password_hash, check_password_hash
 import json
+from utils.timezone_utils import get_current_ist_time
 
 
 class User:
@@ -80,18 +81,18 @@ class Project:
     def find_by_id(project_id):
         """Find a project by ID"""
         if isinstance(project_id, str):
-            project_doc = projects_collection.find_one({'_id': ObjectId(project_id)})
+            project_doc = get_projects_collection().find_one({'_id': ObjectId(project_id)})
         else:
-            project_doc = projects_collection.find_one({'_id': project_id})
+            project_doc = get_projects_collection().find_one({'_id': project_id})
         return project_doc
     
     @staticmethod
     def find_by_user_id(user_id):
         """Find projects by user ID"""
         if isinstance(user_id, str):
-            cursor = projects_collection.find({'user_id': ObjectId(user_id)})
+            cursor = get_projects_collection().find({'user_id': ObjectId(user_id)})
         else:
-            cursor = projects_collection.find({'user_id': user_id})
+            cursor = get_projects_collection().find({'user_id': user_id})
         return list(cursor)
     
     @staticmethod
@@ -100,24 +101,24 @@ class Project:
         # Handle user_id conversion if it's a string
         if 'user_id' in data and isinstance(data['user_id'], str):
             data['user_id'] = ObjectId(data['user_id'])
-        
-        data['created_at'] = datetime.utcnow()
-        data['updated_at'] = datetime.utcnow()
-        
-        inserted_id = projects_collection.insert_one(data).inserted_id
-        return projects_collection.find_one({'_id': inserted_id})
+
+        data['created_at'] = get_current_ist_time()
+        data['updated_at'] = get_current_ist_time()
+
+        inserted_id = get_projects_collection().insert_one(data).inserted_id
+        return get_projects_collection().find_one({'_id': inserted_id})
     
     @staticmethod
     def update(project_id, data):
         """Update a project"""
         if isinstance(project_id, str):
-            result = projects_collection.update_one(
-                {'_id': ObjectId(project_id)}, 
+            result = get_projects_collection().update_one(
+                {'_id': ObjectId(project_id)},
                 {'$set': data}
             )
         else:
-            result = projects_collection.update_one(
-                {'_id': project_id}, 
+            result = get_projects_collection().update_one(
+                {'_id': project_id},
                 {'$set': data}
             )
         return result.modified_count > 0
@@ -126,9 +127,9 @@ class Project:
     def delete(project_id):
         """Delete a project"""
         if isinstance(project_id, str):
-            result = projects_collection.delete_one({'_id': ObjectId(project_id)})
+            result = get_projects_collection().delete_one({'_id': ObjectId(project_id)})
         else:
-            result = projects_collection.delete_one({'_id': project_id})
+            result = get_projects_collection().delete_one({'_id': project_id})
         return result.deleted_count > 0
         
     @staticmethod
@@ -140,8 +141,8 @@ class Project:
             'name': project_doc['name'],
             'description': project_doc.get('description'),
             'is_active': project_doc.get('is_active', True),
-            'created_at': project_doc['created_at'].isoformat() if hasattr(project_doc['created_at'], 'isoformat') else str(project_doc['created_at']),
-            'updated_at': project_doc['updated_at'].isoformat() if hasattr(project_doc['updated_at'], 'isoformat') else str(project_doc['updated_at'])
+            'created_at': project_doc['created_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(project_doc['created_at'], 'strftime') else str(project_doc['created_at']),
+            'updated_at': project_doc['updated_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(project_doc['updated_at'], 'strftime') else str(project_doc['updated_at'])
         }
 
 
@@ -152,18 +153,18 @@ class CodeSubmission:
     def find_by_id(submission_id):
         """Find a code submission by ID"""
         if isinstance(submission_id, str):
-            submission_doc = code_submissions_collection.find_one({'_id': ObjectId(submission_id)})
+            submission_doc = get_code_submissions_collection().find_one({'_id': ObjectId(submission_id)})
         else:
-            submission_doc = code_submissions_collection.find_one({'_id': submission_id})
+            submission_doc = get_code_submissions_collection().find_one({'_id': submission_id})
         return submission_doc
     
     @staticmethod
     def find_by_user_id(user_id):
         """Find code submissions by user ID"""
         if isinstance(user_id, str):
-            cursor = code_submissions_collection.find({'user_id': ObjectId(user_id)})
+            cursor = get_code_submissions_collection().find({'user_id': ObjectId(user_id)})
         else:
-            cursor = code_submissions_collection.find({'user_id': user_id})
+            cursor = get_code_submissions_collection().find({'user_id': user_id})
         return list(cursor)
     
     @staticmethod
@@ -174,12 +175,12 @@ class CodeSubmission:
             data['user_id'] = ObjectId(data['user_id'])
         if 'project_id' in data and data['project_id'] and isinstance(data['project_id'], str):
             data['project_id'] = ObjectId(data['project_id'])
-        
-        data['created_at'] = datetime.utcnow()
-        data['updated_at'] = datetime.utcnow()
-        
-        inserted_id = code_submissions_collection.insert_one(data).inserted_id
-        return code_submissions_collection.find_one({'_id': inserted_id})
+
+        data['created_at'] = get_current_ist_time()
+        data['updated_at'] = get_current_ist_time()
+
+        inserted_id = get_code_submissions_collection().insert_one(data).inserted_id
+        return get_code_submissions_collection().find_one({'_id': inserted_id})
     
     @staticmethod
     def to_dict(submission_doc):
@@ -197,8 +198,8 @@ class CodeSubmission:
             'version': submission_doc.get('version', 1),
             'parent_submission_id': submission_doc.get('parent_submission_id'),
             'is_draft': submission_doc.get('is_draft', False),
-            'created_at': submission_doc['created_at'].isoformat() if hasattr(submission_doc['created_at'], 'isoformat') else str(submission_doc['created_at']),
-            'updated_at': submission_doc['updated_at'].isoformat() if hasattr(submission_doc['updated_at'], 'isoformat') else str(submission_doc['updated_at'])
+            'created_at': submission_doc['created_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(submission_doc['created_at'], 'strftime') else str(submission_doc['created_at']),
+            'updated_at': submission_doc['updated_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(submission_doc['updated_at'], 'strftime') else str(submission_doc['updated_at'])
         }
 
 
@@ -208,21 +209,29 @@ class Review:
     @staticmethod
     def find_by_id(review_id):
         """Find a review by ID"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_reviews_collection
+        reviews_coll = get_reviews_collection()
+
         if isinstance(review_id, str):
-            review_doc = reviews_collection.find_one({'_id': ObjectId(review_id)})
+            review_doc = reviews_coll.find_one({'_id': ObjectId(review_id)})
         else:
-            review_doc = reviews_collection.find_one({'_id': review_id})
+            review_doc = reviews_coll.find_one({'_id': review_id})
         return review_doc
-    
+
     @staticmethod
     def find_by_submission_id(submission_id):
         """Find reviews by submission ID"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_reviews_collection
+        reviews_coll = get_reviews_collection()
+
         if isinstance(submission_id, str):
-            cursor = reviews_collection.find({'submission_id': ObjectId(submission_id)})
+            cursor = reviews_coll.find({'submission_id': ObjectId(submission_id)})
         else:
-            cursor = reviews_collection.find({'submission_id': submission_id})
+            cursor = reviews_coll.find({'submission_id': submission_id})
         return list(cursor)
-    
+
     @staticmethod
     def create(data):
         """Create a new review"""
@@ -231,9 +240,9 @@ class Review:
             data['submission_id'] = ObjectId(data['submission_id'])
         if 'user_id' in data and isinstance(data['user_id'], str):
             data['user_id'] = ObjectId(data['user_id'])
-        
+
         data['created_at'] = datetime.utcnow()
-        
+
         # Convert JSON strings to objects if needed
         for field in ['ai_suggestions', 'scorecard', 'test_cases', 'plagiarism_check', 'predictive_analytics']:
             if field in data and isinstance(data[field], str):
@@ -241,9 +250,13 @@ class Review:
                     data[field] = json.loads(data[field])
                 except (json.JSONDecodeError, TypeError):
                     data[field] = []
-        
-        inserted_id = reviews_collection.insert_one(data).inserted_id
-        return reviews_collection.find_one({'_id': inserted_id})
+
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_reviews_collection
+        reviews_coll = get_reviews_collection()
+
+        inserted_id = reviews_coll.insert_one(data).inserted_id
+        return reviews_coll.find_one({'_id': inserted_id})
     
     @staticmethod
     def to_dict(review_doc):
@@ -294,7 +307,7 @@ class Review:
             'test_cases': test_cases,
             'plagiarism_check': plagiarism_check,
             'predictive_analytics': predictive_analytics,
-            'created_at': review_doc['created_at'].isoformat() if hasattr(review_doc['created_at'], 'isoformat') else str(review_doc['created_at'])
+            'created_at': review_doc['created_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(review_doc['created_at'], 'strftime') else str(review_doc['created_at'])
         }
 
 
@@ -304,33 +317,45 @@ class Team:
     @staticmethod
     def find_by_id(team_id):
         """Find a team by ID"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_teams_collection
+        teams_coll = get_teams_collection()
+
         if isinstance(team_id, str):
-            team_doc = teams_collection.find_one({'_id': ObjectId(team_id)})
+            team_doc = teams_coll.find_one({'_id': ObjectId(team_id)})
         else:
-            team_doc = teams_collection.find_one({'_id': team_id})
+            team_doc = teams_coll.find_one({'_id': team_id})
         return team_doc
-    
+
     @staticmethod
     def find_by_creator(user_id):
         """Find teams by creator ID"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_teams_collection
+        teams_coll = get_teams_collection()
+
         if isinstance(user_id, str):
-            cursor = teams_collection.find({'created_by': ObjectId(user_id)})
+            cursor = teams_coll.find({'created_by': ObjectId(user_id)})
         else:
-            cursor = teams_collection.find({'created_by': user_id})
+            cursor = teams_coll.find({'created_by': user_id})
         return list(cursor)
-    
+
     @staticmethod
     def create(data):
         """Create a new team"""
         # Handle created_by conversion if it's a string
         if 'created_by' in data and isinstance(data['created_by'], str):
             data['created_by'] = ObjectId(data['created_by'])
-        
-        data['created_at'] = datetime.utcnow()
-        data['updated_at'] = datetime.utcnow()
-        
-        inserted_id = teams_collection.insert_one(data).inserted_id
-        return teams_collection.find_one({'_id': inserted_id})
+
+        data['created_at'] = get_current_ist_time()
+        data['updated_at'] = get_current_ist_time()
+
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_teams_collection
+        teams_coll = get_teams_collection()
+
+        inserted_id = teams_coll.insert_one(data).inserted_id
+        return teams_coll.find_one({'_id': inserted_id})
     
     @staticmethod
     def to_dict(team_doc):
@@ -341,8 +366,8 @@ class Team:
             'description': team_doc.get('description'),
             'created_by': str(team_doc['created_by']),
             'is_active': team_doc.get('is_active', True),
-            'created_at': team_doc['created_at'].isoformat() if hasattr(team_doc['created_at'], 'isoformat') else str(team_doc['created_at']),
-            'updated_at': team_doc['updated_at'].isoformat() if hasattr(team_doc['updated_at'], 'isoformat') else str(team_doc['updated_at'])
+            'created_at': team_doc['created_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(team_doc['created_at'], 'strftime') else str(team_doc['created_at']),
+            'updated_at': team_doc['updated_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(team_doc['updated_at'], 'strftime') else str(team_doc['updated_at'])
         }
 
 
@@ -352,21 +377,29 @@ class TeamMember:
     @staticmethod
     def find_by_team_id(team_id):
         """Find team members by team ID"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_team_members_collection
+        team_members_coll = get_team_members_collection()
+
         if isinstance(team_id, str):
-            cursor = team_members_collection.find({'team_id': ObjectId(team_id)})
+            cursor = team_members_coll.find({'team_id': ObjectId(team_id)})
         else:
-            cursor = team_members_collection.find({'team_id': team_id})
+            cursor = team_members_coll.find({'team_id': team_id})
         return list(cursor)
-    
+
     @staticmethod
     def find_by_user_id(user_id):
         """Find team memberships by user ID"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_team_members_collection
+        team_members_coll = get_team_members_collection()
+
         if isinstance(user_id, str):
-            cursor = team_members_collection.find({'user_id': ObjectId(user_id)})
+            cursor = team_members_coll.find({'user_id': ObjectId(user_id)})
         else:
-            cursor = team_members_collection.find({'user_id': user_id})
+            cursor = team_members_coll.find({'user_id': user_id})
         return list(cursor)
-    
+
     @staticmethod
     def create(data):
         """Create a new team member"""
@@ -375,21 +408,29 @@ class TeamMember:
             data['team_id'] = ObjectId(data['team_id'])
         if 'user_id' in data and isinstance(data['user_id'], str):
             data['user_id'] = ObjectId(data['user_id'])
-        
-        data['joined_at'] = datetime.utcnow()
-        
-        inserted_id = team_members_collection.insert_one(data).inserted_id
-        return team_members_collection.find_one({'_id': inserted_id})
-    
+
+        data['joined_at'] = get_current_ist_time()
+
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_team_members_collection
+        team_members_coll = get_team_members_collection()
+
+        inserted_id = team_members_coll.insert_one(data).inserted_id
+        return team_members_coll.find_one({'_id': inserted_id})
+
     @staticmethod
     def delete(team_id, user_id):
         """Remove a team member"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_team_members_collection
+        team_members_coll = get_team_members_collection()
+
         if isinstance(team_id, str):
             team_id = ObjectId(team_id)
         if isinstance(user_id, str):
             user_id = ObjectId(user_id)
-        
-        result = team_members_collection.delete_one({
+
+        result = team_members_coll.delete_one({
             'team_id': team_id,
             'user_id': user_id
         })
@@ -404,7 +445,7 @@ class TeamMember:
             'user_id': str(member_doc['user_id']),
             'role': member_doc.get('role', 'member'),
             'is_active': member_doc.get('is_active', True),
-            'joined_at': member_doc['joined_at'].isoformat() if hasattr(member_doc['joined_at'], 'isoformat') else str(member_doc['joined_at'])
+            'joined_at': member_doc['joined_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(member_doc['joined_at'], 'strftime') else str(member_doc['joined_at'])
         }
 
 
@@ -414,21 +455,29 @@ class CodeReview:
     @staticmethod
     def find_by_id(review_id):
         """Find a code review by ID"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_code_reviews_collection
+        code_reviews_coll = get_code_reviews_collection()
+
         if isinstance(review_id, str):
-            review_doc = code_reviews_collection.find_one({'_id': ObjectId(review_id)})
+            review_doc = code_reviews_coll.find_one({'_id': ObjectId(review_id)})
         else:
-            review_doc = code_reviews_collection.find_one({'_id': review_id})
+            review_doc = code_reviews_coll.find_one({'_id': review_id})
         return review_doc
-    
+
     @staticmethod
     def find_by_user_id(user_id):
         """Find code reviews by user ID"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_code_reviews_collection
+        code_reviews_coll = get_code_reviews_collection()
+
         if isinstance(user_id, str):
-            cursor = code_reviews_collection.find({'user_id': ObjectId(user_id)})
+            cursor = code_reviews_coll.find({'user_id': ObjectId(user_id)})
         else:
-            cursor = code_reviews_collection.find({'user_id': user_id})
+            cursor = code_reviews_coll.find({'user_id': user_id})
         return list(cursor)
-    
+
     @staticmethod
     def create(data):
         """Create a new code review"""
@@ -437,9 +486,9 @@ class CodeReview:
             data['user_id'] = ObjectId(data['user_id'])
         if 'project_id' in data and data['project_id'] and isinstance(data['project_id'], str):
             data['project_id'] = ObjectId(data['project_id'])
-        
-        data['created_at'] = datetime.utcnow()
-        
+
+        data['created_at'] = get_current_ist_time()
+
         # Convert JSON strings to objects if needed
         for field in ['review_result', 'predictive_analytics']:
             if field in data and isinstance(data[field], str):
@@ -447,13 +496,21 @@ class CodeReview:
                     data[field] = json.loads(data[field])
                 except (json.JSONDecodeError, TypeError):
                     data[field] = None
-        
-        inserted_id = code_reviews_collection.insert_one(data).inserted_id
-        return code_reviews_collection.find_one({'_id': inserted_id})
-    
+
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_code_reviews_collection
+        code_reviews_coll = get_code_reviews_collection()
+
+        inserted_id = code_reviews_coll.insert_one(data).inserted_id
+        return code_reviews_coll.find_one({'_id': inserted_id})
+
     @staticmethod
     def update_status(review_id, status, started_at=None, completed_at=None):
         """Update the status of a code review"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_code_reviews_collection
+        code_reviews_coll = get_code_reviews_collection()
+
         update_data = {'status': status}
         if started_at:
             update_data['started_at'] = started_at
@@ -461,12 +518,12 @@ class CodeReview:
             update_data['completed_at'] = completed_at
 
         if isinstance(review_id, str):
-            result = code_reviews_collection.update_one(
+            result = code_reviews_coll.update_one(
                 {'_id': ObjectId(review_id)},
                 {'$set': update_data}
             )
         else:
-            result = code_reviews_collection.update_one(
+            result = code_reviews_coll.update_one(
                 {'_id': review_id},
                 {'$set': update_data}
             )
@@ -475,20 +532,24 @@ class CodeReview:
     @staticmethod
     def update_with_results(review_id, review_result, predictive_analytics):
         """Update a code review with results and predictive analytics"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_code_reviews_collection
+        code_reviews_coll = get_code_reviews_collection()
+
         update_data = {
             'review_result': review_result,
             'predictive_analytics': predictive_analytics,
             'status': 'completed',
-            'completed_at': datetime.utcnow()
+            'completed_at': get_current_ist_time()
         }
 
         if isinstance(review_id, str):
-            result = code_reviews_collection.update_one(
+            result = code_reviews_coll.update_one(
                 {'_id': ObjectId(review_id)},
                 {'$set': update_data}
             )
         else:
-            result = code_reviews_collection.update_one(
+            result = code_reviews_coll.update_one(
                 {'_id': review_id},
                 {'$set': update_data}
             )
@@ -521,9 +582,9 @@ class CodeReview:
             'status': review_doc.get('status', 'submitted'),
             'review_result': review_result,
             'predictive_analytics': predictive_analytics,
-            'created_at': review_doc['created_at'].isoformat() if review_doc.get('created_at') else None,
-            'started_at': review_doc.get('started_at').isoformat() if review_doc.get('started_at') else None,
-            'completed_at': review_doc.get('completed_at').isoformat() if review_doc.get('completed_at') else None
+            'created_at': review_doc['created_at'].strftime("%d %b %Y, %I:%M %p IST") if review_doc.get('created_at') and hasattr(review_doc['created_at'], 'strftime') else str(review_doc['created_at']) if review_doc.get('created_at') else None,
+            'started_at': review_doc.get('started_at').strftime("%d %b %Y, %I:%M %p IST") if review_doc.get('started_at') and hasattr(review_doc['started_at'], 'strftime') else str(review_doc['started_at']) if review_doc.get('started_at') else None,
+            'completed_at': review_doc.get('completed_at').strftime("%d %b %Y, %I:%M %p IST") if review_doc.get('completed_at') and hasattr(review_doc['completed_at'], 'strftime') else str(review_doc['completed_at']) if review_doc.get('completed_at') else None
         }
 
 
@@ -537,7 +598,7 @@ class Log:
         if 'user_id' in data and data['user_id'] and isinstance(data['user_id'], str):
             data['user_id'] = ObjectId(data['user_id'])
 
-        data['timestamp'] = datetime.utcnow()
+        data['timestamp'] = get_current_ist_time()
 
         # Convert JSON strings to objects if needed
         if 'details' in data and isinstance(data['details'], str):
@@ -546,8 +607,12 @@ class Log:
             except (json.JSONDecodeError, TypeError):
                 data['details'] = {}
 
-        inserted_id = logs_collection.insert_one(data).inserted_id
-        return logs_collection.find_one({'_id': inserted_id})
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_logs_collection
+        logs_coll = get_logs_collection()
+
+        inserted_id = logs_coll.insert_one(data).inserted_id
+        return logs_coll.find_one({'_id': inserted_id})
 
     @staticmethod
     def to_dict(log_doc):
@@ -566,7 +631,7 @@ class Log:
             'details': details,
             'ip_address': log_doc.get('ip_address'),
             'user_agent': log_doc.get('user_agent'),
-            'timestamp': log_doc['timestamp'].isoformat() if log_doc.get('timestamp') else None
+            'timestamp': log_doc['timestamp'].strftime("%d %b %Y, %I:%M %p IST") if log_doc.get('timestamp') and hasattr(log_doc['timestamp'], 'strftime') else str(log_doc['timestamp']) if log_doc.get('timestamp') else None
         }
 
 
@@ -582,10 +647,14 @@ class TeamProject:
         if 'project_id' in data and isinstance(data['project_id'], str):
             data['project_id'] = ObjectId(data['project_id'])
 
-        data['created_at'] = datetime.utcnow()
+        data['created_at'] = get_current_ist_time()
 
-        inserted_id = team_projects_collection.insert_one(data).inserted_id
-        return team_projects_collection.find_one({'_id': inserted_id})
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_team_projects_collection
+        team_projects_coll = get_team_projects_collection()
+
+        inserted_id = team_projects_coll.insert_one(data).inserted_id
+        return team_projects_coll.find_one({'_id': inserted_id})
 
     @staticmethod
     def to_dict(team_project_doc):
@@ -595,7 +664,7 @@ class TeamProject:
             'team_id': str(team_project_doc['team_id']),
             'project_id': str(team_project_doc['project_id']),
             'is_active': team_project_doc.get('is_active', True),
-            'created_at': team_project_doc['created_at'].isoformat() if hasattr(team_project_doc['created_at'], 'isoformat') else str(team_project_doc['created_at'])
+            'created_at': team_project_doc['created_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(team_project_doc['created_at'], 'strftime') else str(team_project_doc['created_at'])
         }
 
 
@@ -611,11 +680,15 @@ class GitHubRepo:
         if 'team_id' in data and data['team_id'] and isinstance(data['team_id'], str):
             data['team_id'] = ObjectId(data['team_id'])
 
-        data['created_at'] = datetime.utcnow()
-        data['updated_at'] = datetime.utcnow()
+        data['created_at'] = get_current_ist_time()
+        data['updated_at'] = get_current_ist_time()
 
-        inserted_id = github_repos_collection.insert_one(data).inserted_id
-        return github_repos_collection.find_one({'_id': inserted_id})
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_github_repos_collection
+        github_repos_coll = get_github_repos_collection()
+
+        inserted_id = github_repos_coll.insert_one(data).inserted_id
+        return github_repos_coll.find_one({'_id': inserted_id})
 
     @staticmethod
     def to_dict(repo_doc):
@@ -632,8 +705,8 @@ class GitHubRepo:
             'description': repo_doc.get('description'),
             'is_private': repo_doc.get('is_private', False),
             'is_active': repo_doc.get('is_active', True),
-            'created_at': repo_doc['created_at'].isoformat() if hasattr(repo_doc['created_at'], 'isoformat') else str(repo_doc['created_at']),
-            'updated_at': repo_doc['updated_at'].isoformat() if hasattr(repo_doc['updated_at'], 'isoformat') else str(repo_doc['updated_at'])
+            'created_at': repo_doc['created_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(repo_doc['created_at'], 'strftime') else str(repo_doc['created_at']),
+            'updated_at': repo_doc['updated_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(repo_doc['updated_at'], 'strftime') else str(repo_doc['updated_at'])
         }
 
 
@@ -647,15 +720,19 @@ class GitHubIntegration:
         if 'user_id' in data and isinstance(data['user_id'], str):
             data['user_id'] = ObjectId(data['user_id'])
 
-        data['connected_at'] = datetime.utcnow()
-        data['updated_at'] = datetime.utcnow()
+        data['connected_at'] = get_current_ist_time()
+        data['updated_at'] = get_current_ist_time()
 
         # Convert scopes to JSON if it's a list
         if 'scopes' in data and isinstance(data['scopes'], list):
             data['scopes'] = json.dumps(data['scopes'])
 
-        inserted_id = github_integrations_collection.insert_one(data).inserted_id
-        return github_integrations_collection.find_one({'_id': inserted_id})
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_github_integrations_collection
+        github_integrations_coll = get_github_integrations_collection()
+
+        inserted_id = github_integrations_coll.insert_one(data).inserted_id
+        return github_integrations_coll.find_one({'_id': inserted_id})
 
     @staticmethod
     def to_dict(integration_doc):
@@ -674,8 +751,9 @@ class GitHubIntegration:
             'github_username': integration_doc.get('github_username'),
             'scopes': scopes,
             'is_active': integration_doc.get('is_active', True),
-            'connected_at': integration_doc['connected_at'].isoformat() if hasattr(integration_doc['connected_at'], 'isoformat') else str(integration_doc['connected_at']),
-            'updated_at': integration_doc['updated_at'].isoformat() if hasattr(integration_doc['updated_at'], 'isoformat') else str(integration_doc['updated_at'])
+            'connected_at': integration_doc['connected_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(integration_doc['connected_at'], 'strftime') else str(integration_doc['connected_at']),
+            'updated_at': integration_doc['updated_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(integration_doc['updated_at'], 'strftime') else str(integration_doc['updated_at']),
+            'access_token': integration_doc.get('access_token')  # Be careful returning this
         }
 
 
@@ -685,19 +763,27 @@ class Ticket:
     @staticmethod
     def find_by_id(ticket_id):
         """Find a ticket by ID"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_tickets_collection
+        tickets_coll = get_tickets_collection()
+
         if isinstance(ticket_id, str):
-            ticket_doc = tickets_collection.find_one({'_id': ObjectId(ticket_id)})
+            ticket_doc = tickets_coll.find_one({'_id': ObjectId(ticket_id)})
         else:
-            ticket_doc = tickets_collection.find_one({'_id': ticket_id})
+            ticket_doc = tickets_coll.find_one({'_id': ticket_id})
         return ticket_doc
 
     @staticmethod
     def find_by_user_id(user_id):
         """Find tickets by user ID"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_tickets_collection
+        tickets_coll = get_tickets_collection()
+
         if isinstance(user_id, str):
-            cursor = tickets_collection.find({'user_id': ObjectId(user_id)}).sort('created_at', -1)
+            cursor = tickets_coll.find({'user_id': ObjectId(user_id)}).sort('created_at', -1)
         else:
-            cursor = tickets_collection.find({'user_id': user_id}).sort('created_at', -1)
+            cursor = tickets_coll.find({'user_id': user_id}).sort('created_at', -1)
         return list(cursor)
 
     @staticmethod
@@ -706,7 +792,11 @@ class Ticket:
         if filter_query is None:
             filter_query = {}
 
-        cursor = tickets_collection.find(filter_query).sort('created_at', -1)
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_tickets_collection
+        tickets_coll = get_tickets_collection()
+
+        cursor = tickets_coll.find(filter_query).sort('created_at', -1)
 
         if pagination:
             page, per_page = pagination
@@ -721,23 +811,31 @@ class Ticket:
         if 'user_id' in data and isinstance(data['user_id'], str):
             data['user_id'] = ObjectId(data['user_id'])
 
-        data['created_at'] = datetime.utcnow()
-        data['updated_at'] = datetime.utcnow()
+        data['created_at'] = get_current_ist_time()
+        data['updated_at'] = get_current_ist_time()
         data['status'] = data.get('status', 'open')  # Default status is 'open'
 
-        inserted_id = tickets_collection.insert_one(data).inserted_id
-        return tickets_collection.find_one({'_id': inserted_id})
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_tickets_collection
+        tickets_coll = get_tickets_collection()
+
+        inserted_id = tickets_coll.insert_one(data).inserted_id
+        return tickets_coll.find_one({'_id': inserted_id})
 
     @staticmethod
     def update(ticket_id, data):
         """Update a ticket"""
+        # Get the actual collection by calling the function
+        from utils.mongodb_utils import get_tickets_collection
+        tickets_coll = get_tickets_collection()
+
         if isinstance(ticket_id, str):
-            result = tickets_collection.update_one(
+            result = tickets_coll.update_one(
                 {'_id': ObjectId(ticket_id)},
                 {'$set': data}
             )
         else:
-            result = tickets_collection.update_one(
+            result = tickets_coll.update_one(
                 {'_id': ticket_id},
                 {'$set': data}
             )
@@ -755,7 +853,7 @@ class Ticket:
             'priority': ticket_doc.get('priority', 'medium'),
             'status': ticket_doc.get('status', 'open'),
             'attachments': ticket_doc.get('attachments', []),
-            'created_at': ticket_doc['created_at'].isoformat() if hasattr(ticket_doc['created_at'], 'isoformat') else str(ticket_doc['created_at']),
-            'updated_at': ticket_doc['updated_at'].isoformat() if hasattr(ticket_doc['updated_at'], 'isoformat') else str(ticket_doc['updated_at']),
-            'resolved_at': ticket_doc.get('resolved_at').isoformat() if ticket_doc.get('resolved_at') and hasattr(ticket_doc['resolved_at'], 'isoformat') else None
+            'created_at': ticket_doc['created_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(ticket_doc['created_at'], 'strftime') else str(ticket_doc['created_at']),
+            'updated_at': ticket_doc['updated_at'].strftime("%d %b %Y, %I:%M %p IST") if hasattr(ticket_doc['updated_at'], 'strftime') else str(ticket_doc['updated_at']),
+            'resolved_at': ticket_doc.get('resolved_at').strftime("%d %b %Y, %I:%M %p IST") if ticket_doc.get('resolved_at') and hasattr(ticket_doc['resolved_at'], 'strftime') else str(ticket_doc['resolved_at']) if ticket_doc.get('resolved_at') else None
         }

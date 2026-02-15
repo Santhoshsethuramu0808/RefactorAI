@@ -5,6 +5,7 @@ frontend/.env.local
 frontend/.env
 frontend/.env.development
 frontend/.env.production
+frontend/venv/
 
 # Backend
 backend/__pycache__/
@@ -20,6 +21,10 @@ backend/.env
 backend/.env.local
 backend/.env.development
 backend/.env.production
+
+# Root venv
+venv/
+.env
 
 # Database
 instance/
@@ -96,3 +101,24 @@ htmlcov/
 coverage.xml
 *.cover
 .hypothesis/
+test_*.py
+debug_*.py
+*_test.py
+
+# Backup and temporary files
+*.bak
+*.backup
+*.tmp
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Test files that shouldn't be committed
+**/test.js
+**/*.test.js
+**/*.spec.js
+
+# Optimized backup files
+**/*.optimized.js.bak
+**/*.backup

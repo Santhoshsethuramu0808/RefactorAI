@@ -37,34 +37,35 @@ const Login = () => {
   return (
     <div className="min-vh-100 d-flex align-items-center justify-content-center position-relative">
       {/* Animated Background */}
-      <div className="modern-background"></div>
+      <div className="paas-background"></div>
 
       <Container className="position-relative" style={{ zIndex: 1 }}>
         <div className="row justify-content-center">
           <div className="col-md-6 col-lg-5">
-            <div className="glass-card animate-fade-in p-4">
+            <div className="paas-glass-card paas-animate-fade-in" style={{ padding: 'var(--space-8)' }}>
               {/* Logo & Title */}
-              <div className="text-center mb-4">
-                <div className="bg-primary bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center mx-auto mb-3" style={{ width: '64px', height: '64px' }}>
-                  <FaCode className="text-primary" style={{ fontSize: '1.5rem' }} />
+              <div className="text-center mb-5">
+                <div className="paas-sidebar-brand-icon mx-auto mb-4" style={{ width: '64px', height: '64px' }}>
+                  <FaCode style={{ fontSize: '1.75rem' }} />
                 </div>
-                <h2 className="fw-bold mb-2">AI Code Reviewer</h2>
-                <p className="text-secondary mb-0">Sign in to your account</p>
+                <h2 className="fw-bold mb-2 paas-text-gradient" style={{ fontSize: '1.75rem' }}>AI Code Reviewer</h2>
+                <p className="mb-0" style={{ color: 'var(--text-secondary)' }}>Sign in to your account</p>
               </div>
 
               {error && (
                 <Alert
                   variant="danger"
-                  className="animate-slide-in"
+                  className="paas-animate-slide-in mb-4"
+                  style={{ border: '1px solid var(--danger)', background: 'var(--danger-light)', color: 'var(--danger)' }}
                 >
                   {error}
                 </Alert>
               )}
 
               <Form onSubmit={handleSubmit}>
-                <Form.Group className="mb-3">
-                  <Form.Label className="form-label-modern">
-                    <FaEnvelope className="me-2" />Email Address
+                <Form.Group className="mb-4">
+                  <Form.Label className="paas-label">
+                    <FaEnvelope className="me-2" style={{ color: 'var(--primary)' }} />Email Address
                   </Form.Label>
                   <Form.Control
                     type="email"
@@ -72,13 +73,14 @@ const Login = () => {
                     value={formData.email}
                     onChange={handleChange}
                     required
-                    className="form-control-modern"
+                    className="paas-input"
+                    placeholder="Enter your email"
                   />
                 </Form.Group>
 
-                <Form.Group className="mb-4">
-                  <Form.Label className="form-label-modern">
-                    <FaLock className="me-2" />Password
+                <Form.Group className="mb-5">
+                  <Form.Label className="paas-label">
+                    <FaLock className="me-2" style={{ color: 'var(--primary)' }} />Password
                   </Form.Label>
                   <Form.Control
                     type="password"
@@ -86,14 +88,15 @@ const Login = () => {
                     value={formData.password}
                     onChange={handleChange}
                     required
-                    className="form-control-modern"
+                    className="paas-input"
+                    placeholder="Enter your password"
                   />
                 </Form.Group>
 
                 <Button
-                  variant="primary"
                   type="submit"
-                  className="w-100 py-2"
+                  className="paas-btn-primary w-100"
+                  style={{ padding: 'var(--space-3)', fontSize: '1rem' }}
                   disabled={loading}
                 >
                   {loading ? (
@@ -110,21 +113,22 @@ const Login = () => {
                 </Button>
               </Form>
 
-              <div className="text-center mt-4">
-                <p className="text-secondary mb-0">
+              <div className="text-center mt-5">
+                <p className="mb-0" style={{ color: 'var(--text-secondary)' }}>
                   Don't have an account?{' '}
                   <Link
                     to="/register"
-                    className="text-decoration-none"
+                    className="text-decoration-none fw-bold"
+                    style={{ color: 'var(--primary)' }}
                   >
-                    <span className="fw-bold text-primary">Register Now</span>
+                    Register Now
                   </Link>
                 </p>
               </div>
             </div>
 
             {/* Additional Info */}
-            <div className="text-center mt-4 text-muted">
+            <div className="text-center mt-4" style={{ color: 'var(--text-muted)' }}>
               <p className="mb-0">AI-powered code review · Secure · Fast</p>
             </div>
           </div>

@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
-import { Row, Col, Form, Button, Card, Alert, ProgressBar } from 'react-bootstrap';
+import { Row, Col, Form, Button, Alert } from 'react-bootstrap';
 
 import { useNotifications } from '../components/NotificationSystem';
 import Layout from './Layout';
@@ -87,11 +87,10 @@ const CodeEditor = () => {
 
         setProgress(70);
 
-        // Trigger AI review
-        await reviewAPI.triggerReview(submissionId);
-
+        // We no longer wait for the review to complete here.
+        // We navigate immediately to the results page which will handle the streaming.
         setProgress(100);
-        addNotification('Code submitted successfully!', 'success');
+        addNotification('Code submitted successfully! Starting review...', 'success');
         navigate(`/review/${submissionId}`);
       } catch (error) {
         const errorMessage = error.response?.data?.message || error.response?.data?.error || 'Submission failed';
@@ -137,28 +136,28 @@ const CodeEditor = () => {
 
   return (
     <Layout>
-      <div className="mb-4">
-        <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-3">
+      {/* Page Header */}
+      <div className="mb-5 paas-animate-fade-in">
+        <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center">
           <div>
-            <h2 className="display-6 fw-bold mb-2">
-              <FaCode className="me-2 text-primary" />
-              Advanced Code Editor
-            </h2>
-            <p className="text-muted mb-0">Write or paste your code for AI-powered review and analysis</p>
+            <h1 className="fw-bold mb-2 paas-text-gradient" style={{ fontSize: '2rem' }}>
+              <FaCode className="me-2" style={{ color: 'var(--primary)' }} />
+              Code Editor
+            </h1>
+            <p className="mb-0" style={{ color: 'var(--text-secondary)' }}>Write or paste your code for AI-powered review</p>
           </div>
-          <div className="d-flex align-items-center gap-3 mt-2 mt-md-0">
-            <div className="d-flex align-items-center bg-light rounded-pill px-3 py-2">
+          <div className="d-flex align-items-center gap-3 mt-3 mt-md-0">
+            {/* Online Status */}
+            <div className="paas-card" style={{ padding: 'var(--space-2) var(--space-4)', display: 'flex', alignItems: 'center' }}>
               <FaCloud className={`me-2 ${isOnline ? 'text-success' : 'text-warning'}`} />
               <span className={`fw-semibold ${isOnline ? 'text-success' : 'text-warning'}`}>
                 {isOnline ? 'Online' : 'Offline'}
               </span>
             </div>
-            <div className="d-flex align-items-center">
-              <div className="bg-primary bg-opacity-10 rounded-circle p-2 me-2">
-                <FaCode className="text-primary" />
-              </div>
-              <span className="text-muted">{language ? language.toUpperCase() : 'N/A'}</span>
-            </div>
+            {/* Language Badge */}
+            <span className="paas-badge paas-badge-info">
+              {language ? language.toUpperCase() : 'N/A'}
+            </span>
           </div>
         </div>
       </div>
@@ -166,177 +165,213 @@ const CodeEditor = () => {
       <Row className="g-4">
         <Col lg={4}>
           {/* Submission Details Card */}
-          <Card className="border-0 shadow-sm mb-4 h-100">
-            <Card.Header className="border-bottom-0 bg-transparent pb-0">
-              <div className="d-flex align-items-center">
-                <div className="bg-primary bg-opacity-10 rounded-circle p-2 me-3">
-                  <FaPaperPlane className="text-primary" />
-                </div>
-                <h5 className="mb-0">Submission Details</h5>
+          <div className="paas-card mb-4 paas-animate-slide-in">
+            <div className="d-flex align-items-center mb-4">
+              <div className="paas-stat-icon" style={{ width: '40px', height: '40px', marginBottom: 0 }}>
+                <FaPaperPlane />
               </div>
-            </Card.Header>
-            <Card.Body>
-              {error && (
-                <Alert variant="danger" className="rounded-3">
-                  <div className="d-flex align-items-center">
-                    <div className="bg-danger bg-opacity-10 rounded-circle p-2 me-2">
-                      <span className="text-danger">!</span>
-                    </div>
-                    {error}
+              <h5 className="mb-0 ms-3 fw-bold" style={{ color: 'var(--text-primary)' }}>Submission Details</h5>
+            </div>
+
+            {error && (
+              <Alert variant="danger" className="mb-4" style={{
+                border: '1px solid var(--danger)',
+                background: 'var(--danger-light)',
+                color: 'var(--danger)',
+                borderRadius: 'var(--radius-md)'
+              }}>
+                <div className="d-flex align-items-center">
+                  <div className="rounded-circle p-2 me-2" style={{ background: 'var(--danger)', color: 'white' }}>
+                    !
                   </div>
-                </Alert>
-              )}
-
-              <Form.Group className="mb-4">
-                <Form.Label className="fw-semibold">Submission Title</Form.Label>
-                <Form.Control
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Enter a descriptive title for your code"
-                  disabled={loading}
-                  className="rounded-3"
-                />
-              </Form.Group>
-
-              <Form.Group className="mb-4">
-                <Form.Label className="fw-semibold">Language</Form.Label>
-                <Form.Select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={loading} className="rounded-3">
-                  {languages.map(lang => (
-                    <option key={lang.value} value={lang.value}>{lang.label}</option>
-                  ))}
-                </Form.Select>
-              </Form.Group>
-
-              <Form.Group className="mb-4">
-                <Form.Label className="fw-semibold">Review Type</Form.Label>
-                <Form.Select value={reviewType} onChange={(e) => setReviewType(e.target.value)} disabled={loading} className="rounded-3">
-                  {reviewTypes.map(type => (
-                    <option key={type.value} value={type.value}>{type.label}</option>
-                  ))}
-                </Form.Select>
-              </Form.Group>
-
-              <Form.Group className="mb-4">
-                <Form.Label className="fw-semibold">
-                  <FaUpload className="me-2" />
-                  Upload File (optional)
-                </Form.Label>
-                <Form.Control
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileUpload}
-                  accept=".py,.java,.cpp,.js,.html,.css,.sql,.ts,.tsx,.jsx"
-                  disabled={loading}
-                  className="rounded-3"
-                />
-              </Form.Group>
-
-              <div className="d-grid gap-3">
-                <Button
-                  variant="primary"
-                  onClick={handleSubmit}
-                  disabled={loading}
-                  className="rounded-pill py-3 d-flex align-items-center justify-content-center"
-                >
-                  <FaPaperPlane className="me-2" />
-                  {loading ? (
-                    <>
-                      <span className="spinner-border spinner-border-sm me-2" role="status"></span>
-                      Submitting...
-                    </>
-                  ) : (
-                    'Submit for AI Review'
-                  )}
-                </Button>
-                <Button
-                  variant="outline-secondary"
-                  onClick={handleSaveDraft}
-                  disabled={loading}
-                  className="rounded-pill py-3 d-flex align-items-center justify-content-center"
-                >
-                  <FaSave className="me-2" />
-                  Save as Draft
-                </Button>
-              </div>
-
-              {loading && (
-                <div className="mt-4">
-                  <div className="d-flex justify-content-between mb-2">
-                    <small className="text-muted">Processing your code...</small>
-                    <small className="text-muted">{progress}%</small>
-                  </div>
-                  <ProgressBar now={progress} className="rounded-pill" style={{ height: '8px' }} />
+                  {error}
                 </div>
-              )}
-            </Card.Body>
-          </Card>
+              </Alert>
+            )}
+
+            <Form.Group className="mb-4">
+              <Form.Label className="paas-label">Submission Title</Form.Label>
+              <Form.Control
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Enter a descriptive title"
+                disabled={loading}
+                className="paas-input"
+              />
+            </Form.Group>
+
+            <Form.Group className="mb-4">
+              <Form.Label className="paas-label">Language</Form.Label>
+              <Form.Select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={loading} className="paas-input">
+                {languages.map(lang => (
+                  <option key={lang.value} value={lang.value}>{lang.label}</option>
+                ))}
+              </Form.Select>
+            </Form.Group>
+
+            <Form.Group className="mb-4">
+              <Form.Label className="paas-label">Review Type</Form.Label>
+              <Form.Select value={reviewType} onChange={(e) => setReviewType(e.target.value)} disabled={loading} className="paas-input">
+                {reviewTypes.map(type => (
+                  <option key={type.value} value={type.value}>{type.label}</option>
+                ))}
+              </Form.Select>
+            </Form.Group>
+
+            <Form.Group className="mb-4">
+              <Form.Label className="paas-label">
+                <FaUpload className="me-2" style={{ color: 'var(--primary)' }} />
+                Upload File (optional)
+              </Form.Label>
+              <Form.Control
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileUpload}
+                accept=".py,.java,.cpp,.js,.html,.css,.sql,.ts,.tsx,.jsx"
+                disabled={loading}
+                className="paas-input"
+              />
+            </Form.Group>
+
+            <div className="d-grid gap-3">
+              <Button
+                onClick={handleSubmit}
+                disabled={loading}
+                className="paas-btn-primary"
+                style={{ padding: 'var(--space-3)', justifyContent: 'center' }}
+              >
+                <FaPaperPlane className="me-2" />
+                {loading ? (
+                  <>
+                    <span className="spinner-border spinner-border-sm me-2" role="status"></span>
+                    Submitting...
+                  </>
+                ) : (
+                  'Submit for AI Review'
+                )}
+              </Button>
+              <Button
+                onClick={handleSaveDraft}
+                disabled={loading}
+                className="paas-btn-secondary"
+                style={{ padding: 'var(--space-3)', justifyContent: 'center' }}
+              >
+                <FaSave className="me-2" />
+                Save as Draft
+              </Button>
+            </div>
+
+            {loading && (
+              <div className="mt-4">
+                <div className="d-flex justify-content-between mb-2" style={{ fontSize: '0.875rem' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Processing your code...</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>{progress}%</span>
+                </div>
+                <div className="paas-progress">
+                  <div className="paas-progress-bar" style={{ width: `${progress}%` }}></div>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Guidelines Card */}
-          <Card className="border-0 shadow-sm">
-            <Card.Header className="border-bottom-0 bg-transparent pb-0">
-              <div className="d-flex align-items-center">
-                <div className="bg-info bg-opacity-10 rounded-circle p-2 me-3">
-                  <FaCode className="text-info" />
-                </div>
-                <h5 className="mb-0">Best Practices</h5>
+          <div className="paas-card paas-animate-slide-in" style={{ animationDelay: '100ms' }}>
+            <div className="d-flex align-items-center mb-4">
+              <div className="paas-stat-icon" style={{
+                width: '40px',
+                height: '40px',
+                marginBottom: 0,
+                background: 'var(--gradient-accent)'
+              }}>
+                <FaCode />
               </div>
-            </Card.Header>
-            <Card.Body>
-              <ul className="list-group list-group-flush mb-0">
-                <li className="list-group-item border-0 px-0">
-                  <div className="d-flex">
-                    <div className="bg-success bg-opacity-10 rounded-circle p-1 me-3">
-                      <span className="text-success">✓</span>
-                    </div>
-                    <div>Keep your code clean and well-structured</div>
-                  </div>
-                </li>
-                <li className="list-group-item border-0 px-0">
-                  <div className="d-flex">
-                    <div className="bg-success bg-opacity-10 rounded-circle p-1 me-3">
-                      <span className="text-success">✓</span>
-                    </div>
-                    <div>Use proper indentation and naming conventions</div>
-                  </div>
-                </li>
-                <li className="list-group-item border-0 px-0">
-                  <div className="d-flex">
-                    <div className="bg-success bg-opacity-10 rounded-circle p-1 me-3">
-                      <span className="text-success">✓</span>
-                    </div>
-                    <div>Include comments for complex logic</div>
-                  </div>
-                </li>
-                <li className="list-group-item border-0 px-0">
-                  <div className="d-flex">
-                    <div className="bg-success bg-opacity-10 rounded-circle p-1 me-3">
-                      <span className="text-success">✓</span>
-                    </div>
-                    <div>Choose the appropriate review type</div>
-                  </div>
-                </li>
-              </ul>
-            </Card.Body>
-          </Card>
+              <h5 className="mb-0 ms-3 fw-bold" style={{ color: 'var(--text-primary)' }}>Best Practices</h5>
+            </div>
+            <div className="d-flex flex-column gap-3">
+              <div className="d-flex align-items-start">
+                <div className="rounded-circle p-1 me-3" style={{
+                  width: '20px',
+                  height: '20px',
+                  background: 'var(--success-light)',
+                  color: 'var(--success)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  ✓
+                </div>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Keep your code clean and well-structured</span>
+              </div>
+              <div className="d-flex align-items-start">
+                <div className="rounded-circle p-1 me-3" style={{
+                  width: '20px',
+                  height: '20px',
+                  background: 'var(--success-light)',
+                  color: 'var(--success)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  ✓
+                </div>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Use proper indentation and naming</span>
+              </div>
+              <div className="d-flex align-items-start">
+                <div className="rounded-circle p-1 me-3" style={{
+                  width: '20px',
+                  height: '20px',
+                  background: 'var(--success-light)',
+                  color: 'var(--success)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  ✓
+                </div>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Include comments for complex logic</span>
+              </div>
+              <div className="d-flex align-items-start">
+                <div className="rounded-circle p-1 me-3" style={{
+                  width: '20px',
+                  height: '20px',
+                  background: 'var(--success-light)',
+                  color: 'var(--success)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  ✓
+                </div>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Choose the appropriate review type</span>
+              </div>
+            </div>
+          </div>
         </Col>
 
         <Col lg={8}>
-          <Card className="border-0 shadow-sm h-100">
-            <Card.Header className="border-bottom-0 bg-transparent pb-0 d-flex justify-content-between align-items-center">
+          <div className="paas-card h-100 paas-animate-fade-in" style={{ animationDelay: '200ms' }}>
+            <div className="d-flex justify-content-between align-items-center mb-4">
               <div className="d-flex align-items-center">
-                <div className="bg-warning bg-opacity-10 rounded-circle p-2 me-3">
-                  <FaCode className="text-warning" />
+                <div className="paas-stat-icon" style={{
+                  width: '40px',
+                  height: '40px',
+                  marginBottom: 0,
+                  background: 'var(--gradient-accent)'
+                }}>
+                  <FaCode />
                 </div>
-                <h5 className="mb-0">Advanced Code Editor</h5>
+                <h5 className="mb-0 ms-3 fw-bold" style={{ color: 'var(--text-primary)' }}>Code Editor</h5>
               </div>
-              <div className="d-flex align-items-center">
-                <span className="badge bg-primary bg-opacity-10 text-primary">
-                  {language ? language.toUpperCase() : 'N/A'}
-                </span>
-              </div>
-            </Card.Header>
-            <Card.Body className="p-0" style={{ height: '650px' }}>
+              <span className="paas-badge paas-badge-info">
+                {language ? language.toUpperCase() : 'N/A'}
+              </span>
+            </div>
+            <div style={{ height: '600px', borderRadius: 'var(--radius-md)', overflow: 'hidden', border: '1px solid var(--border)' }}>
               <Editor
                 height="100%"
                 language={language}
@@ -362,16 +397,15 @@ const CodeEditor = () => {
                   renderLineHighlight: 'all',
                   suggestOnTriggerCharacters: true,
                   quickSuggestions: true,
-                  fontFamily: 'Fira Code, Consolas, monospace',
-                  fontLigatures: true,
+                  fontFamily: 'var(--font-mono)',
                   lineNumbers: 'on',
                   glyphMargin: true,
                   roundedSelection: true,
                   readOnly: false,
                 }}
               />
-            </Card.Body>
-          </Card>
+            </div>
+          </div>
         </Col>
       </Row>
     </Layout>

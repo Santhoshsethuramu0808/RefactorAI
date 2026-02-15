@@ -36,7 +36,7 @@ const ReviewHistory = () => {
       addNotification('Failed to load submissions', 'danger');
     }
     setLoading(false);
-  }, [addNotification]);
+  }, []);
 
   useEffect(() => {
     fetchSubmissions();

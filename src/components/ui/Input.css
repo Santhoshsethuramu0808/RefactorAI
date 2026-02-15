@@ -1,0 +1,443 @@
+/* Modern Input Component Styles with recent design trends */
+
+.ui-input-wrapper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+/* Input label */
+.input-label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #374151;
+  margin-bottom: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.input-required {
+  color: #ef4444;
+  font-weight: 400;
+}
+
+/* Input container */
+.input-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+/* Input field */
+.input-field {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
+  color: #374151;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 0.5rem;
+  outline: none;
+  transition: all 0.2s ease;
+  appearance: none;
+}
+
+.input-field::placeholder {
+  color: #9ca3af;
+}
+
+/* Size variations */
+.input-small .input-field {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+}
+
+.input-medium .input-field {
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+}
+
+.input-large .input-field {
+  padding: 1rem 1.25rem;
+  font-size: 1rem;
+}
+
+/* Variants */
+.input-default .input-field {
+  background: #ffffff;
+  border-color: #d1d5db;
+}
+
+.input-filled .input-field {
+  background: #f9fafb;
+  border-color: #e5e7eb;
+}
+
+.input-outlined .input-field {
+  background: transparent;
+  border-color: #d1d5db;
+  border-width: 1px;
+}
+
+.input-underlined .input-field {
+  background: transparent;
+  border-color: transparent;
+  border-bottom-width: 2px;
+  border-radius: 0;
+  padding: 0.75rem 0;
+}
+
+/* States */
+.input-focused .input-field {
+  border-color: #667eea;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.input-error .input-field {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
+}
+
+.input-filled.input-focused .input-field {
+  background: #ffffff;
+}
+
+.input-disabled .input-field {
+  background: #f3f4f6;
+  color: #9ca3af;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Icons */
+.input-left-icon {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #9ca3af;
+  z-index: 1;
+}
+
+.input-right-icon {
+  position: absolute;
+  right: 2.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #9ca3af;
+  z-index: 1;
+}
+
+.input-field.input-with-left-icon {
+  padding-left: 2.5rem;
+}
+
+.input-field.input-with-right-icon {
+  padding-right: 2.5rem;
+}
+
+/* Password toggle */
+.input-password-toggle {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #9ca3af;
+  cursor: pointer;
+  padding: 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.input-password-toggle:hover {
+  color: #6b7280;
+}
+
+.input-password-toggle:active {
+  color: #4b5563;
+}
+
+/* Character counter */
+.input-counter {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.75rem;
+  color: #9ca3af;
+  z-index: 1;
+}
+
+/* Help text */
+.input-help {
+  font-size: 0.75rem;
+  color: #6b7280;
+  margin-top: 0.25rem;
+}
+
+/* Error message */
+.input-error-message {
+  font-size: 0.75rem;
+  color: #ef4444;
+  margin-top: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.input-error-message::before {
+  content: '⚠️';
+  font-size: 0.75rem;
+}
+
+/* Input group */
+.input-group {
+  display: flex;
+  align-items: center;
+  border: 1px solid #d1d5db;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.input-group.input-group-focused {
+  border-color: #667eea;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.input-group.input-group-error {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
+}
+
+/* Input addon */
+.input-addon {
+  display: flex;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #374151;
+  background: #f3f4f6;
+  border: none;
+}
+
+.input-addon-left {
+  border-right: 1px solid #e5e7eb;
+  margin-right: -1px;
+}
+
+.input-addon-right {
+  border-left: 1px solid #e5e7eb;
+  margin-left: -1px;
+}
+
+.input-group .input-field {
+  border: none;
+  margin: 0;
+  flex: 1;
+}
+
+/* Animated states */
+.input-field {
+  transition: all 0.2s ease;
+}
+
+.input-field:focus {
+  outline: none;
+}
+
+/* Success state */
+.input-success .input-field {
+  border-color: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+}
+
+/* Hover effects */
+.input-wrapper:not(.input-disabled):hover .input-field {
+  border-color: #9ca3af;
+}
+
+.input-wrapper:not(.input-disabled):hover.input-filled .input-field {
+  background: #ffffff;
+}
+
+/* Dark mode support */
+@media (prefers-color-scheme: dark) {
+  .input-label {
+    color: #e2e8f0;
+  }
+
+  .input-required {
+    color: #f87171;
+  }
+
+  .input-field {
+    background: #1a202c;
+    color: #e2e8f0;
+    border-color: #4a5568;
+  }
+
+  .input-field::placeholder {
+    color: #718096;
+  }
+
+  .input-filled .input-field {
+    background: #2d3748;
+    border-color: #4a5568;
+  }
+
+  .input-filled.input-focused .input-field {
+    background: #1a202c;
+  }
+
+  .input-addon {
+    background: #2d3748;
+    color: #e2e8f0;
+    border-color: #4a5568;
+  }
+
+  .input-help {
+    color: #a0aec0;
+  }
+
+  .input-error-message {
+    color: #f87171;
+  }
+
+  .input-left-icon,
+  .input-right-icon,
+  .input-counter {
+    color: #718096;
+  }
+
+  .input-password-toggle {
+    color: #718096;
+  }
+
+  .input-password-toggle:hover {
+    color: #a0aec0;
+  }
+
+  .input-wrapper:not(.input-disabled):hover .input-field {
+    border-color: #718096;
+  }
+}
+
+/* Responsive adjustments */
+@media (max-width: 640px) {
+  .input-field {
+    font-size: 0.75rem;
+    padding: 0.625rem 0.875rem;
+  }
+
+  .input-label {
+    font-size: 0.75rem;
+  }
+
+  .input-help,
+  .input-error-message {
+    font-size: 0.625rem;
+  }
+
+  .input-small .input-field {
+    padding: 0.375rem 0.5rem;
+    font-size: 0.625rem;
+  }
+
+  .input-large .input-field {
+    padding: 0.875rem 1.125rem;
+    font-size: 0.875rem;
+  }
+}
+
+/* Focus styles for accessibility */
+.input-wrapper:focus-within {
+  outline: 2px solid #667eea;
+  outline-offset: 2px;
+}
+
+/* Loading state */
+.input-loading .input-field {
+  position: relative;
+  pointer-events: none;
+}
+
+.input-loading .input-field::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  animation: input-loading 1.5s infinite;
+}
+
+@keyframes input-loading {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Floating label animation */
+.input-wrapper.has-float-label {
+  position: relative;
+}
+
+.input-wrapper.has-float-label .input-label {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  transition: all 0.2s ease;
+  pointer-events: none;
+  background: #ffffff;
+  padding: 0 0.25rem;
+}
+
+.input-wrapper.has-float-label.input-focused .input-label,
+.input-wrapper.has-float-label.input-filled .input-label {
+  top: 0;
+  transform: translateY(-50%) scale(0.8);
+  font-size: 0.75rem;
+  color: #667eea;
+}
+
+/* Ripple effect for input field */
+.input-field::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-radius: 50%;
+  background: rgba(102, 126, 234, 0.1);
+  transform: translate(-50%, -50%);
+  transition: width 0.6s, height 0.6s;
+}
+
+.input-field:active::before {
+  width: 300px;
+  height: 300px;
+}

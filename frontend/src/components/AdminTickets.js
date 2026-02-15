@@ -101,6 +101,25 @@ const AdminTickets = () => {
     }
   };
 
+  const handleSendTicketReportToDevs = () => {
+    // Prepare report data based on current tickets
+    const reportMessage = `🚨 *TICKET SUMMARY REPORT*\n\n*Type:* Ticket Summary Report\n*Title:* Admin Ticket Summary\n*Category:* Tickets\n*Priority:* Normal\n\n*Description:*\nCurrent ticket status summary:\n\nOpen Tickets: ${tickets.filter(t => t.status === 'open').length}\nIn Progress: ${tickets.filter(t => t.status === 'in_progress').length}\nResolved: ${tickets.filter(t => t.status === 'resolved' || t.status === 'closed').length}\nTotal Tickets: ${tickets.length}\n\nFilters applied: Status=${filterStatus||'All'}, Category=${filterCategory||'All'}, Priority=${filterPriority||'All'}\n\n_Reported via Admin Tickets Panel_`;
+
+    // URL encode the message
+    const encodedMessage = encodeURIComponent(reportMessage);
+
+    // Open WhatsApp click-to-chat for each developer number
+    const developerNumbers = ['918489735823', '917810020211', '918667664878', '919042643515'];
+
+    developerNumbers.forEach(number => {
+      const whatsappUrl = `https://wa.me/${number}?text=${encodedMessage}`;
+      window.open(whatsappUrl, '_blank'); // Opens in new tab/window
+    });
+
+    // Show success notification
+    addNotification('WhatsApp messages opened for developers!', 'success');
+  };
+
   useEffect(() => {
     fetchTickets();
   }, [fetchTickets, filterStatus, filterCategory, filterPriority]);
@@ -137,40 +156,14 @@ const AdminTickets = () => {
             <p className="text-muted mb-0">Manage and respond to user tickets</p>
           </div>
           <div className="d-flex align-items-center gap-3 mt-2 mt-md-0">
-            <div className="dropdown">
-              <button
-                className="text-success text-decoration-none dropdown-toggle border-0 bg-transparent p-0"
-                type="button"
-                id="ticketWhatsappDropdown"
-                data-bs-toggle="dropdown"
-                aria-expanded="false"
-                title="Report to Developers"
-              >
-                <FaWhatsapp style={{ fontSize: '1.5rem' }} />
-              </button>
-              <ul className="dropdown-menu" aria-labelledby="ticketWhatsappDropdown">
-                <li>
-                  <a className="dropdown-item" href="https://wa.me/918489735823" target="_blank" rel="noopener noreferrer">
-                    <FaWhatsapp className="me-2" /> +91 84897 35823
-                  </a>
-                </li>
-                <li>
-                  <a className="dropdown-item" href="https://wa.me/917810020211" target="_blank" rel="noopener noreferrer">
-                    <FaWhatsapp className="me-2" /> +91 78100 20211
-                  </a>
-                </li>
-                <li>
-                  <a className="dropdown-item" href="https://wa.me/918667664878" target="_blank" rel="noopener noreferrer">
-                    <FaWhatsapp className="me-2" /> +91 86676 64878
-                  </a>
-                </li>
-                <li>
-                  <a className="dropdown-item" href="https://wa.me/919042643515" target="_blank" rel="noopener noreferrer">
-                    <FaWhatsapp className="me-2" /> +91 90426 43515
-                  </a>
-                </li>
-              </ul>
-            </div>
+            <Button
+              variant="success"
+              className="d-flex align-items-center"
+              onClick={handleSendTicketReportToDevs}
+              title="Report to Developers"
+            >
+              <FaWhatsapp style={{ fontSize: '1.5rem' }} />
+            </Button>
             <Button
               variant="outline-secondary"
               onClick={fetchTickets}

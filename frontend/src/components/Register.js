@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotifications } from '../components/NotificationSystem';
-import { Container, Form, Button, Alert, Card } from 'react-bootstrap';
+import { Container, Form, Button, Alert } from 'react-bootstrap';
 import { FaUserPlus, FaUser, FaEnvelope, FaLock } from 'react-icons/fa';
 
 const Register = () => {
@@ -41,93 +41,129 @@ const Register = () => {
   };
 
   return (
-    <div className="min-vh-100 d-flex align-items-center justify-content-center" style={{
-      background: 'linear-gradient(135deg, var(--primary-color), var(--secondary-color))'
-    }}>
-      <Container>
+    <div className="min-vh-100 d-flex align-items-center justify-content-center position-relative">
+      {/* Animated Background */}
+      <div className="paas-background"></div>
+
+      <Container className="position-relative" style={{ zIndex: 1 }}>
         <div className="row justify-content-center">
           <div className="col-md-6 col-lg-5">
-            <Card className="shadow-lg border-0 rounded-3">
-              <Card.Body className="p-5">
-                <div className="text-center mb-4">
-                  <div className="bg-primary bg-opacity-10 p-3 rounded-circle d-inline-block mb-3">
-                    <FaUserPlus className="text-primary fs-1" />
-                  </div>
-                  <h2 className="fw-bold mb-2">AI Code Reviewer</h2>
-                  <p className="text-muted">Create your account</p>
+            <div className="paas-glass-card paas-animate-fade-in" style={{ padding: 'var(--space-8)' }}>
+              {/* Logo & Title */}
+              <div className="text-center mb-5">
+                <div className="paas-sidebar-brand-icon mx-auto mb-4" style={{ width: '64px', height: '64px' }}>
+                  <FaUserPlus style={{ fontSize: '1.75rem' }} />
                 </div>
+                <h2 className="fw-bold mb-2 paas-text-gradient" style={{ fontSize: '1.75rem' }}>AI Code Reviewer</h2>
+                <p className="mb-0" style={{ color: 'var(--text-secondary)' }}>Create your account</p>
+              </div>
 
-                {error && <Alert variant="danger">{error}</Alert>}
+              {error && (
+                <Alert
+                  variant="danger"
+                  className="paas-animate-slide-in mb-4"
+                  style={{ border: '1px solid var(--danger)', background: 'var(--danger-light)', color: 'var(--danger)' }}
+                >
+                  {error}
+                </Alert>
+              )}
 
-                <Form onSubmit={handleSubmit}>
-                  <Form.Group className="mb-3">
-                    <Form.Label><FaUser className="me-2" />First Name</Form.Label>
+              <Form onSubmit={handleSubmit}>
+                <div className="row">
+                  <Form.Group className="mb-4 col-md-6">
+                    <Form.Label className="paas-label">
+                      <FaUser className="me-2" style={{ color: 'var(--primary)' }} />First Name
+                    </Form.Label>
                     <Form.Control
                       type="text"
                       name="firstName"
                       value={formData.firstName}
                       onChange={handleChange}
                       required
-                      className="py-2"
+                      className="paas-input"
+                      placeholder="First name"
                     />
                   </Form.Group>
 
-                  <Form.Group className="mb-3">
-                    <Form.Label><FaUser className="me-2" />Last Name</Form.Label>
+                  <Form.Group className="mb-4 col-md-6">
+                    <Form.Label className="paas-label">
+                      <FaUser className="me-2" style={{ color: 'var(--primary)' }} />Last Name
+                    </Form.Label>
                     <Form.Control
                       type="text"
                       name="lastName"
                       value={formData.lastName}
                       onChange={handleChange}
                       required
-                      className="py-2"
+                      className="paas-input"
+                      placeholder="Last name"
                     />
                   </Form.Group>
-
-                  <Form.Group className="mb-3">
-                    <Form.Label><FaEnvelope className="me-2" />Email</Form.Label>
-                    <Form.Control
-                      type="email"
-                      name="email"
-                      value={formData.email}
-                      onChange={handleChange}
-                      required
-                      className="py-2"
-                    />
-                  </Form.Group>
-
-                  <Form.Group className="mb-3">
-                    <Form.Label><FaLock className="me-2" />Password</Form.Label>
-                    <Form.Control
-                      type="password"
-                      name="password"
-                      value={formData.password}
-                      onChange={handleChange}
-                      required
-                      className="py-2"
-                    />
-                  </Form.Group>
-
-                  {/* Role is fixed to 'user' – admin can only be created by the system */}
-
-                  <Button
-                    variant="primary"
-                    type="submit"
-                    className="w-100 py-2 fw-bold"
-                    disabled={loading}
-                  >
-                    <FaUserPlus className="me-2" />
-                    {loading ? 'Creating account...' : 'Create Account'}
-                  </Button>
-                </Form>
-
-                <div className="text-center mt-4">
-                  <p className="mb-0">
-                    Already have an account? <Link to="/login" className="text-primary fw-bold">Login</Link>
-                  </p>
                 </div>
-              </Card.Body>
-            </Card>
+
+                <Form.Group className="mb-4">
+                  <Form.Label className="paas-label">
+                    <FaEnvelope className="me-2" style={{ color: 'var(--primary)' }} />Email Address
+                  </Form.Label>
+                  <Form.Control
+                    type="email"
+                    name="email"
+                    value={formData.email}
+                    onChange={handleChange}
+                    required
+                    className="paas-input"
+                    placeholder="Enter your email"
+                  />
+                </Form.Group>
+
+                <Form.Group className="mb-5">
+                  <Form.Label className="paas-label">
+                    <FaLock className="me-2" style={{ color: 'var(--primary)' }} />Password
+                  </Form.Label>
+                  <Form.Control
+                    type="password"
+                    name="password"
+                    value={formData.password}
+                    onChange={handleChange}
+                    required
+                    className="paas-input"
+                    placeholder="Create a password"
+                  />
+                </Form.Group>
+
+                <Button
+                  type="submit"
+                  className="paas-btn-primary w-100"
+                  style={{ padding: 'var(--space-3)', fontSize: '1rem' }}
+                  disabled={loading}
+                >
+                  {loading ? (
+                    <>
+                      <span className="spinner-border spinner-border-sm me-2" role="status"></span>
+                      Creating account...
+                    </>
+                  ) : (
+                    <>
+                      <FaUserPlus className="me-2" />
+                      Create Account
+                    </>
+                  )}
+                </Button>
+              </Form>
+
+              <div className="text-center mt-5">
+                <p className="mb-0" style={{ color: 'var(--text-secondary)' }}>
+                  Already have an account?{' '}
+                  <Link
+                    to="/login"
+                    className="text-decoration-none fw-bold"
+                    style={{ color: 'var(--primary)' }}
+                  >
+                    Login
+                  </Link>
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </Container>

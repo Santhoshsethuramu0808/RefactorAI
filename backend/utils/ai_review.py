@@ -9,7 +9,7 @@ import os
 from groq import Groq
 import json
 import re
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Union, Generator
 
 # Initialize Groq client
 def get_groq_client():
@@ -17,9 +17,24 @@ def get_groq_client():
     if not api_key or api_key == 'your-groq-api-key-here':
         # Return None if no API key is available or it's the placeholder
         return None
-    return Groq(api_key=api_key)
 
-def perform_ai_code_review(code: str, language: str = "python", review_type: str = "quick") -> Dict[str, Any]:
+    # The Groq library doesn't accept a 'proxies' parameter directly
+    # Instead, we rely on environment variables being properly handled by the underlying httpx library
+    # But we need to ensure we don't pass 'proxies' as a parameter to avoid the error
+    try:
+        return Groq(api_key=api_key)
+    except TypeError as e:
+        if "unexpected keyword argument 'proxies'" in str(e):
+            # This handles the case where the underlying httpx picks up proxy settings
+            # from environment variables and causes issues with the Groq client
+            print(f"Proxy configuration error: {e}")
+            print("Please ensure your environment proxy settings are configured correctly for the underlying httpx library")
+            return None
+        else:
+            # Re-raise if it's a different TypeError
+            raise
+
+def perform_ai_code_review(code: str, language: str = "python", review_type: str = "quick", stream: bool = False) -> Union[Dict[str, Any], Generator[str, None, None]]:
     """
     Perform AI-powered code review using Groq API
 
@@ -27,9 +42,10 @@ def perform_ai_code_review(code: str, language: str = "python", review_type: str
         code: The source code to review
         language: The programming language of the code
         review_type: Type of review (quick, deep, security, performance, bug_fix)
+        stream: Whether to stream the response chunks
 
     Returns:
-        Dictionary containing review results
+        Dictionary containing review results OR a generator yielding response chunks
     """
     client = get_groq_client()
 
@@ -73,7 +89,17 @@ def perform_ai_code_review(code: str, language: str = "python", review_type: str
                 model="qwen/qwen3-32b",  # Using Qwen model for code review
                 temperature=0.3,  # Lower temperature for more consistent, analytical responses
                 max_tokens=2048,
+                stream=stream
             )
+
+            if stream:
+                def generate():
+                    # Yield initial structure if needed, or just yielded text chunks
+                    # Here we just yield the text content
+                    for chunk in chat_completion:
+                        if chunk.choices[0].delta.content:
+                            yield chunk.choices[0].delta.content
+                return generate()
 
             review_result = chat_completion.choices[0].message.content
             scorecard = extract_scorecard(review_result, code, language)
@@ -360,13 +386,13 @@ def generate_test_suggestions(code: str, language: str) -> List[str]:
         "Add edge case tests",
         "Include error handling tests"
     ]
-    
+
     if language in ['python', 'java', 'javascript']:
         test_suggestions.extend([
             "Test with various input types",
             "Verify return values"
         ])
-    
+
     return test_suggestions
 
 def generate_detailed_explanations(review_text: str, code: str, language: str) -> Dict[str, Any]:

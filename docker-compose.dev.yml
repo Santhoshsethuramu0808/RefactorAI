@@ -1,0 +1,94 @@
+# ====================================
+# Docker Compose for Development
+# ====================================
+
+version: '3.8'
+
+services:
+  # MongoDB Database
+  mongodb:
+    image: mongo:7.0
+    container_name: ai_reviewer_mongodb_dev
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password123
+      MONGO_INITDB_DATABASE: ai_code_reviewer
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_dev_data:/data/db
+    networks:
+      - ai_reviewer_dev_network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: ai_reviewer_redis_dev
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_dev_data:/data
+    networks:
+      - ai_reviewer_dev_network
+
+  # Backend Development Server
+  backend-dev:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    container_name: ai_reviewer_backend_dev
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      MONGODB_URI: mongodb://admin:password123@mongodb:27017/
+      MONGODB_DB_NAME: ai_code_reviewer
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: dev-secret-key
+      JWT_SECRET_KEY: dev-jwt-secret-key
+      GROQ_API_KEY: ${GROQ_API_KEY}
+      FLASK_ENV: development
+      FLASK_DEBUG: 1
+      CORS_ORIGINS: *
+    volumes:
+      - ./backend:/app/backend
+      - ./backend/uploads:/app/uploads
+    depends_on:
+      - mongodb
+      - redis
+    networks:
+      - ai_reviewer_dev_network
+    command: flask run --host=0.0.0.0 --port=5000 --reload
+
+  # Frontend Development Server
+  frontend-dev:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: ai_reviewer_frontend_dev
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:5000
+      - REACT_APP_GROQ_API_KEY=${GROQ_API_KEY}
+    volumes:
+      - ./frontend:/app/frontend
+      - /app/frontend/node_modules
+    depends_on:
+      - backend-dev
+    networks:
+      - ai_reviewer_dev_network
+    command: npm start
+
+volumes:
+  mongodb_dev_data:
+    driver: local
+  redis_dev_data:
+    driver: local
+
+networks:
+  ai_reviewer_dev_network:
+    driver: bridge

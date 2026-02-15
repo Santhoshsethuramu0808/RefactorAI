@@ -23,6 +23,7 @@ import AdminTickets from './components/AdminTickets';
 import Profile from './components/Profile';
 import Settings from './components/Settings';
 import AdminLogs from './components/AdminLogs';
+import AICodeGenerator from './components/AICodeGenerator';
 
 // Context
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -55,6 +56,7 @@ function App() {
                 <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
                 <Route path="/settings" element={<PrivateRoute><Settings /></PrivateRoute>} />
                 <Route path="/admin/logs" element={<AdminRoute><AdminLogs /></AdminRoute>} />
+                <Route path="/ai-generator" element={<PrivateRoute><AICodeGenerator /></PrivateRoute>} />
                 {/* Default route: go to login first */}
                 <Route path="/" element={<Navigate to="/login" />} />
               </Routes>

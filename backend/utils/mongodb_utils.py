@@ -8,32 +8,97 @@ from bson import ObjectId
 from werkzeug.security import generate_password_hash, check_password_hash
 import json
 
-# MongoDB connection setup
-MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://localhost:27017/')
-DB_NAME = os.getenv('MONGODB_DB_NAME', 'ai_code_reviewer')
+# Re-export timezone utilities for convenience
+from utils.timezone_utils import get_current_ist_time
 
-client = MongoClient(MONGODB_URI)
-db = client[DB_NAME]
+# MongoDB connection setup - Use lazy loading to read env vars at runtime
+# IMPORTANT: Read environment variables each time to ensure they're loaded
+# This prevents issues when module is imported before dotenv is loaded
 
-# Collections
-users_collection = db.users
-admins_collection = db.admins  # New admins collection
-projects_collection = db.projects
-code_submissions_collection = db.code_submissions
-reviews_collection = db.reviews
-teams_collection = db.teams
-team_members_collection = db.team_members
-team_projects_collection = db.team_projects
-github_repos_collection = db.github_repos
-github_integrations_collection = db.github_integrations
-code_reviews_collection = db.code_reviews
-logs_collection = db.logs
-tickets_collection = db.tickets  # New tickets collection
-notifications_collection = db.notifications  # New notifications collection
+# Create a global client instance but don't connect immediately
+# This is important for serverless environments like Vercel
+_client = None
+db = None
+
+def get_db():
+    """Get database instance, creating connection if needed"""
+    global _client, db
+    if _client is None:
+        # Read environment variables at runtime, not at module import time
+        MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://localhost:27017/')
+        DB_NAME = os.getenv('MONGODB_DB_NAME', 'ai_code_reviewer')
+        _client = MongoClient(MONGODB_URI)
+        db = _client[DB_NAME]
+    return db
+
+# Collections - using lazy loading to avoid immediate connection
+def get_users_collection():
+    return get_db().users
+
+def get_admins_collection():
+    return get_db().admins
+
+def get_projects_collection():
+    return get_db().projects
+
+def get_code_submissions_collection():
+    return get_db().code_submissions
+
+def get_reviews_collection():
+    return get_db().reviews
+
+def get_teams_collection():
+    return get_db().teams
+
+def get_team_members_collection():
+    return get_db().team_members
+
+def get_team_projects_collection():
+    return get_db().team_projects
+
+def get_github_repos_collection():
+    return get_db().github_repos
+
+def get_github_integrations_collection():
+    return get_db().github_integrations
+
+def get_code_reviews_collection():
+    return get_db().code_reviews
+
+def get_logs_collection():
+    return get_db().logs
+
+def get_tickets_collection():
+    return get_db().tickets
+
+def get_notifications_collection():
+    return get_db().notifications
+
+def get_ai_generations_collection():
+    return get_db().ai_generations
+
+def get_ai_github_pushes_collection():
+    return get_db().ai_github_pushes
+
+# Assign collections using lazy loading
+users_collection = get_users_collection
+admins_collection = get_admins_collection
+projects_collection = get_projects_collection
+code_submissions_collection = get_code_submissions_collection
+reviews_collection = get_reviews_collection
+teams_collection = get_teams_collection
+team_members_collection = get_team_members_collection
+team_projects_collection = get_team_projects_collection
+github_repos_collection = get_github_repos_collection
+github_integrations_collection = get_github_integrations_collection
+code_reviews_collection = get_code_reviews_collection
+logs_collection = get_logs_collection
+tickets_collection = get_tickets_collection
+notifications_collection = get_notifications_collection
 
 def get_user_by_email(email, user_type='user'):
     """Find a user by email - user_type can be 'user' or 'admin'"""
-    collection = admins_collection if user_type == 'admin' else users_collection
+    collection = get_admins_collection() if user_type == 'admin' else get_users_collection()
     user_doc = collection.find_one({'email': email})
     if user_doc:
         return UserDocument(user_doc)
@@ -44,24 +109,24 @@ def get_user_by_id(user_id, user_type='both'):
     if user_type == 'both':
         # Try users collection first
         if isinstance(user_id, str):
-            user_doc = users_collection.find_one({'_id': ObjectId(user_id)})
+            user_doc = get_users_collection().find_one({'_id': ObjectId(user_id)})
         else:
-            user_doc = users_collection.find_one({'_id': user_id})
+            user_doc = get_users_collection().find_one({'_id': user_id})
         if user_doc:
             return UserDocument(user_doc)
 
         # If not found in users, try admins collection
         if isinstance(user_id, str):
-            user_doc = admins_collection.find_one({'_id': ObjectId(user_id)})
+            user_doc = get_admins_collection().find_one({'_id': ObjectId(user_id)})
         else:
-            user_doc = admins_collection.find_one({'_id': user_id})
+            user_doc = get_admins_collection().find_one({'_id': user_id})
         if user_doc:
             return UserDocument(user_doc)
 
         return None
     else:
         # Specific collection search
-        collection = admins_collection if user_type == 'admin' else users_collection
+        collection = get_admins_collection() if user_type == 'admin' else get_users_collection()
         if isinstance(user_id, str):
             user_doc = collection.find_one({'_id': ObjectId(user_id)})
         else:
@@ -73,7 +138,7 @@ def get_user_by_id(user_id, user_type='both'):
 def create_user(user_data):
     """Create a new user document - stores in appropriate collection based on role"""
     # Determine which collection to use based on role
-    collection = admins_collection if user_data.get('role') == 'admin' else users_collection
+    collection = get_admins_collection() if user_data.get('role') == 'admin' else get_users_collection()
 
     # Hash the password before storing
     if 'password' in user_data:
@@ -98,7 +163,7 @@ def get_users(filter_query=None, pagination=None, user_type='both'):
         users_list = []
 
         # Get users from users collection
-        users_cursor = users_collection.find(filter_query)
+        users_cursor = get_users_collection().find(filter_query)
         if pagination:
             page, per_page = pagination
             users_cursor = users_cursor.skip((page - 1) * per_page).limit(per_page)
@@ -107,7 +172,7 @@ def get_users(filter_query=None, pagination=None, user_type='both'):
             users_list.append(UserDocument(doc))
 
         # Get users from admins collection
-        admins_cursor = admins_collection.find(filter_query)
+        admins_cursor = get_admins_collection().find(filter_query)
         if pagination:
             # For admins, we need to adjust pagination if we want to combine results
             # For now, we'll just get all admins and combine
@@ -120,7 +185,7 @@ def get_users(filter_query=None, pagination=None, user_type='both'):
         return users_list
     else:
         # Specific collection search
-        collection = admins_collection if user_type == 'admin' else users_collection
+        collection = get_admins_collection() if user_type == 'admin' else get_users_collection()
         cursor = collection.find(filter_query)
 
         if pagination:
@@ -134,7 +199,7 @@ def get_users(filter_query=None, pagination=None, user_type='both'):
 
 def update_user(user_id, update_data, user_type='user'):
     """Update a user document - user_type can be 'user' or 'admin'"""
-    collection = admins_collection if user_type == 'admin' else users_collection
+    collection = get_admins_collection() if user_type == 'admin' else get_users_collection()
     if isinstance(user_id, str):
         result = collection.update_one({'_id': ObjectId(user_id)}, {'$set': update_data})
     else:
@@ -144,7 +209,7 @@ def update_user(user_id, update_data, user_type='user'):
 
 def delete_user(user_id, user_type='user'):
     """Delete a user document - user_type can be 'user' or 'admin'"""
-    collection = admins_collection if user_type == 'admin' else users_collection
+    collection = get_admins_collection() if user_type == 'admin' else get_users_collection()
     if isinstance(user_id, str):
         result = collection.delete_one({'_id': ObjectId(user_id)})
     else:
@@ -173,7 +238,16 @@ class UserDocument:
         self.total_reviews = user_doc.get('total_reviews', 0)
         self.languages_used = user_doc.get('languages_used', [])
         self.improvement_trends = user_doc.get('improvement_trends', {})
-        
+
+        # Additional settings fields
+        self.bio = user_doc.get('bio', '')
+        self.email_notifications = user_doc.get('email_notifications', True)
+        self.push_notifications = user_doc.get('push_notifications', False)
+        self.sms_notifications = user_doc.get('sms_notifications', False)
+        self.profile_visibility = user_doc.get('profile_visibility', 'public')
+        self.two_factor_auth = user_doc.get('two_factor_auth', False)
+        self.github_token = user_doc.get('github_token', '')
+
         # Store the raw document
         self.doc = user_doc
     
@@ -196,7 +270,13 @@ class UserDocument:
             'language_preference': self.language_preference,
             'total_reviews': self.total_reviews,
             'languages_used': self.languages_used,
-            'improvement_trends': self.improvement_trends
+            'improvement_trends': self.improvement_trends,
+            'bio': self.bio,
+            'email_notifications': self.email_notifications,
+            'push_notifications': self.push_notifications,
+            'sms_notifications': self.sms_notifications,
+            'profile_visibility': self.profile_visibility,
+            'two_factor_auth': self.two_factor_auth
         }
     
     def update_last_login(self):

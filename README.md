@@ -45,6 +45,7 @@ A comprehensive AI-powered code review application that provides automated code 
 - Python 3.8 or higher
 - MongoDB (recommended) or local fallback (for easy testing)
 - Groq API Key (from https://console.groq.com/) - optional for basic functionality
+- WhatsApp Business Account (optional, for WhatsApp notifications)
 
 ### Backend Setup
 
@@ -123,6 +124,22 @@ The application will be available at `http://localhost:3000`
 After running `python init_db.py`, you can login with:
 - **Email**: admin@example.com
 - **Password**: password123
+
+## WhatsApp Integration Setup (Optional)
+
+The admin panel uses WhatsApp's click-to-chat feature to send reports to developers. This opens WhatsApp with pre-filled messages without requiring server-side API configuration.
+
+When you click "Report to Devs" in the admin panel, it will open WhatsApp with a pre-filled message to these default numbers:
+- +91 84897 35823
+- +91 78100 20211
+- +91 86676 64878
+- +91 90426 43515
+
+To change these numbers, update the `developerNumbers` array in the frontend components:
+- `frontend/src/components/AdminDashboard.js`
+- `frontend/src/components/AdminTickets.js`
+
+For detailed information, see [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md).
 
 ## Usage
 

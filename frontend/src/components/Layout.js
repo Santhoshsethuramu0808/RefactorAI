@@ -3,7 +3,6 @@ import { Container } from 'react-bootstrap';
 import Sidebar from './Sidebar';
 import Header from './Header';
 
-
 const Layout = ({ children }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -17,13 +16,8 @@ const Layout = ({ children }) => {
       }
     };
 
-    // Initial check
     handleResize();
-
-    // Add event listener
     window.addEventListener('resize', handleResize);
-
-    // Cleanup
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
@@ -32,19 +26,28 @@ const Layout = ({ children }) => {
   };
 
   return (
-    <div className="d-flex" style={{ minHeight: '100vh' }}>
-      <Sidebar isCollapsed={sidebarCollapsed} onToggle={toggleSidebar} />
+    <>
+      {/* Background */}
+      <div className="paas-background"></div>
 
-      <div className={`main-content ${sidebarCollapsed ? 'main-content-full' : ''}`} style={{ flex: 1 }}>
-        <Header
-          sidebarCollapsed={sidebarCollapsed}
-          onToggleSidebar={toggleSidebar}
-        />
-        <Container fluid className="mt-4 mb-5">
-          {children}
-        </Container>
+      <div className="paas-layout">
+        {/* Sidebar */}
+        <Sidebar isCollapsed={sidebarCollapsed} />
+
+        {/* Main Content Area */}
+        <div className="paas-main" style={{ marginLeft: sidebarCollapsed ? '80px' : '260px' }}>
+          <Header
+            sidebarCollapsed={sidebarCollapsed}
+            onToggleSidebar={toggleSidebar}
+          />
+          <div className="paas-content">
+            <Container fluid>
+              {children}
+            </Container>
+          </div>
+        </div>
       </div>
-    </div>
+    </>
   );
 };
 

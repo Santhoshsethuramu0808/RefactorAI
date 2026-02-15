@@ -1,108 +1,55 @@
-/* Main App container */
+/* ===================================
+   Application Base Styles
+   =================================== */
 .App {
-  text-align: left;
+  width: 100%;
   min-height: 100vh;
 }
 
-/* Remove default styling that conflicts with our new design */
-.App-logo {
-  height: 40vmin;
-  pointer-events: none;
+/* ===================================
+   Container Overrides for PaaS Layout
+   =================================== */
+.container-fluid {
+  padding-left: 2rem;
+  padding-right: 2rem;
+  max-width: 1600px;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .App-logo {
-    animation: App-logo-spin infinite 20s linear;
+@media (max-width: 768px) {
+  .container-fluid {
+    padding-left: 1rem;
+    padding-right: 1rem;
   }
 }
 
-.App-link {
-  color: #61dafb;
+/* ===================================
+   Row & Column Spacing
+   =================================== */
+.row {
+  margin-left: -1rem;
+  margin-right: -1rem;
 }
 
-@keyframes App-logo-spin {
-  from {
-    transform: rotate(0deg);
+.row > * {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (max-width: 768px) {
+  .row {
+    margin-left: -0.5rem;
+    margin-right: -0.5rem;
   }
-  to {
-    transform: rotate(360deg);
+
+  .row > * {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
   }
 }
 
-/* Additional global styles */
-body {
-  overflow-x: hidden;
-  height: 100%;
-}
-
-/* Prevent layout thrashing */
-#root {
-  height: 100%;
-  overflow: hidden;
-}
-
-/* Custom scrollbar for better UX */
-::-webkit-scrollbar {
-  width: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: #f1f1f1;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #a8a8a8;
-}
-
-/* Dark theme scrollbar */
-[data-theme='dark'] ::-webkit-scrollbar-track {
-  background: #2d2d2d;
-}
-
-[data-theme='dark'] ::-webkit-scrollbar-thumb {
-  background: #555;
-}
-
-[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
-  background: #666;
-}
-
-/* Fix for Monaco Editor container */
-.editor-container {
-  height: 100% !important;
-  overflow: hidden;
-  border-radius: var(--border-radius);
-}
-
-.monaco-editor,
-.monaco-editor .overflow-guard {
-  border-radius: var(--border-radius) !important;
-}
-
-/* Prevent ResizeObserver errors */
+/* ===================================
+   Card Spacing
+   =================================== */
 .card {
-  contain: layout style paint;
-}
-
-/* Ensure sidebar and main content don't cause layout issues */
-.sidebar, .main-content {
-  min-height: 100vh;
-  height: 100vh;
-  overflow-y: auto;
-}
-
-/* Smooth scrolling for better UX */
-* {
-  scroll-behavior: smooth;
-}
-
-/* Optimize for performance */
-img {
-  max-inline-size: 100%;
-  block-size: auto;
+  margin-bottom: 1.5rem;
 }
