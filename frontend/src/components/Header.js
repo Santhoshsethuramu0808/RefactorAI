@@ -1,40 +1,34 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Container, Button, Badge, Dropdown } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { FaBars, FaBell, FaUser, FaCaretDown, FaSun, FaMoon, FaCog, FaSignOutAlt, FaChartLine, FaRocket } from 'react-icons/fa';
+import { useNavigate } from 'react-router-dom';
+import api from '../services/api';
+import { FaBars, FaBell, FaUser, FaCaretDown, FaSun, FaMoon, FaDesktop, FaCog, FaSignOutAlt, FaChartLine, FaRocket } from 'react-icons/fa';
 import { formatToIST } from '../utils/dateUtils';
 
 const Header = ({ sidebarCollapsed, onToggleSidebar }) => {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
+  const intervalRef = useRef(null);
 
-  // Get token from localStorage
-  const token = localStorage.getItem('access_token');
+  // Role-based access controls
+  const isAdmin = user?.role === 'admin';
+  const isDeveloper = user?.role === 'developer' || isAdmin;
 
   // Mark a notification as read
   const markAsRead = async (notificationId) => {
-    if (!token) return;
-
     try {
-      const response = await fetch(`/api/notifications/mark-as-read/${notificationId}`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (response.ok) {
-        // Update local state to reflect the change
-        setNotifications(prev =>
-          prev.map(notif =>
-            notif._id === notificationId ? { ...notif, read: true } : notif
-          )
-        );
-      }
+      await api.post(`/notifications/mark-as-read/${notificationId}`);
+      // Update local state to reflect the change
+      setNotifications(prev =>
+        prev.map(notif =>
+          notif._id === notificationId ? { ...notif, read: true } : notif
+        )
+      );
     } catch (error) {
       console.error('Error marking notification as read:', error);
     }
@@ -42,22 +36,11 @@ const Header = ({ sidebarCollapsed, onToggleSidebar }) => {
 
   // Mark all notifications as read
   const markAllAsRead = async () => {
-    if (!token) return;
-
     try {
-      const response = await fetch('/api/notifications/mark-all-as-read', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (response.ok) {
-        setNotifications(prev =>
-          prev.map(notif => ({ ...notif, read: true }))
-        );
-      }
+      await api.post('/notifications/mark-all-as-read');
+      setNotifications(prev =>
+        prev.map(notif => ({ ...notif, read: true }))
+      );
     } catch (error) {
       console.error('Error marking all notifications as read:', error);
     }
@@ -65,45 +48,74 @@ const Header = ({ sidebarCollapsed, onToggleSidebar }) => {
 
   // Fetch user notifications from backend - using useCallback to prevent infinite re-renders
   const fetchNotifications = useCallback(async () => {
-    if (!user || !token) return;
+    if (!user) return;
 
     try {
       setLoading(true);
-      const response = await fetch('/api/notifications/my-notifications', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setNotifications(data.notifications || []);
-      }
+      const response = await api.get('/notifications/my-notifications');
+      setNotifications(response.data?.notifications || response.data?.data || []);
     } catch (error) {
       console.error('Error fetching notifications:', error);
     } finally {
       setLoading(false);
     }
-  }, [user, token]);
+  }, [user]);
+
+  // Start polling
+  const startPolling = useCallback(() => {
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    intervalRef.current = setInterval(fetchNotifications, 60000); // Increased from 30s to 60s
+  }, [fetchNotifications]);
+
+  // Stop polling
+  const stopPolling = useCallback(() => {
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+  }, []);
 
   // Fetch notifications when user logs in or component mounts
   useEffect(() => {
-    if (user && token) {
+    if (user) {
       fetchNotifications();
+      startPolling();
     }
-  }, [user, token, fetchNotifications]);
+    return () => stopPolling();
+  }, [user, fetchNotifications, startPolling, stopPolling]);
 
-  // Refresh notifications every 30 seconds
+  // Handle visibility change - pause polling when tab is hidden
   useEffect(() => {
-    if (user && token) {
-      const interval = setInterval(fetchNotifications, 30000);
-      return () => clearInterval(interval);
-    }
-  }, [user, token, fetchNotifications]);
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stopPolling();
+      } else if (user) {
+        fetchNotifications();
+        startPolling();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [user, fetchNotifications, startPolling, stopPolling]);
 
   // Count unread notifications
   const unreadCount = notifications.filter(n => !n.read).length;
+
+  // Get role badge info
+  const getRoleBadge = () => {
+    const role = user?.role || 'user';
+    switch (role) {
+      case 'admin':
+        return { emoji: '🔴', label: 'Admin', color: '#ef4444', bgColor: 'rgba(239, 68, 68, 0.15)' };
+      case 'developer':
+        return { emoji: '🟣', label: 'Developer', color: '#8b5cf6', bgColor: 'rgba(139, 92, 246, 0.15)' };
+      default:
+        return null; // No badge for regular users
+    }
+  };
+
+  const roleBadge = getRoleBadge();
 
   return (
     <header className="paas-header" style={{ left: sidebarCollapsed ? '80px' : '260px' }}>
@@ -125,7 +137,7 @@ const Header = ({ sidebarCollapsed, onToggleSidebar }) => {
               </div>
               <div className="ms-3">
                 <div className="paas-header-brand" style={{ fontSize: '1.25rem' }}>
-                  AI Code Reviewer
+                  Refactor AI
                 </div>
                 <small style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Intelligent Code Analysis</small>
               </div>
@@ -142,7 +154,7 @@ const Header = ({ sidebarCollapsed, onToggleSidebar }) => {
               style={{ width: '36px', height: '36px', padding: '0' }}
               title="Toggle Theme"
             >
-              {theme === 'dark' ? <FaSun /> : <FaMoon />}
+              {theme === 'dark' ? <FaSun /> : theme === 'light' ? <FaMoon /> : <FaDesktop />}
             </Button>
 
             {/* Notifications Dropdown */}
@@ -163,7 +175,7 @@ const Header = ({ sidebarCollapsed, onToggleSidebar }) => {
                 )}
               </Dropdown.Toggle>
 
-              <Dropdown.Menu className="paas-card shadow-lg" style={{ minWidth: '350px', right: 0, left: 'auto', border: '1px solid var(--border)' }}>
+              <Dropdown.Menu className="paas-card shadow-lg" style={{ minWidth: '350px', right: 0, left: 'auto' }}>
                 <Dropdown.Header className="border-bottom pb-2">
                   <div className="d-flex justify-content-between align-items-center">
                     <span className="fw-bold">Notifications</span>
@@ -255,22 +267,53 @@ const Header = ({ sidebarCollapsed, onToggleSidebar }) => {
                 <FaCaretDown className="ms-1 d-none d-md-inline" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }} />
               </Dropdown.Toggle>
 
-              <Dropdown.Menu className="paas-card shadow-lg" style={{ minWidth: '200px', right: 0, left: 'auto', border: '1px solid var(--border)' }}>
+              <Dropdown.Menu className="paas-card shadow-lg" style={{ minWidth: '220px', right: 0, left: 'auto' }}>
                 <Dropdown.Header className="pb-2">
-                  <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Signed in as</div>
+                  <div className="d-flex align-items-center gap-2 flex-wrap">
+                    <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Signed in as</div>
+                    {roleBadge && (
+                      <span className="role-badge" style={{
+                        padding: '2px 8px',
+                        borderRadius: '12px',
+                        fontSize: '0.7rem',
+                        fontWeight: '600',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        background: roleBadge.bgColor,
+                        color: roleBadge.color,
+                        border: `1px solid ${roleBadge.color}40`
+                      }}>
+                        {roleBadge.emoji} {roleBadge.label}
+                      </span>
+                    )}
+                  </div>
                   <div className="fw-bold mt-1" style={{ color: 'var(--text-primary)', wordBreak: 'break-all' }}>{user?.email}</div>
                 </Dropdown.Header>
                 <Dropdown.Divider />
-                <Dropdown.Item href="/profile" className="d-flex align-items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+                <Dropdown.Item onClick={() => navigate('/profile')} className="d-flex align-items-center gap-2" style={{ color: 'var(--text-primary)' }}>
                   <FaUser /> Profile
                 </Dropdown.Item>
-                <Dropdown.Item href="/settings" className="d-flex align-items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+                <Dropdown.Item onClick={() => navigate('/settings')} className="d-flex align-items-center gap-2" style={{ color: 'var(--text-primary)' }}>
                   <FaCog /> Settings
                 </Dropdown.Item>
                 <Dropdown.Divider />
-                <Dropdown.Item href="/analytics" className="d-flex align-items-center gap-2" style={{ color: 'var(--primary)' }}>
-                  <FaChartLine /> Analytics
-                </Dropdown.Item>
+                {/* Developer/Admin only links */}
+                {isDeveloper && (
+                  <>
+                    <Dropdown.Item onClick={() => navigate('/bugs')} className="d-flex align-items-center gap-2" style={{ color: 'var(--accent)' }}>
+                      <FaRocket /> Bug Reports
+                    </Dropdown.Item>
+                    <Dropdown.Item onClick={() => navigate('/admin/analytics')} className="d-flex align-items-center gap-2" style={{ color: 'var(--primary)' }}>
+                      <FaChartLine /> Analytics
+                    </Dropdown.Item>
+                  </>
+                )}
+                {/* Admin only links */}
+                {isAdmin && (
+                  <Dropdown.Item onClick={() => navigate('/admin')} className="d-flex align-items-center gap-2" style={{ color: 'var(--danger)' }}>
+                    <FaCog /> Admin Panel
+                  </Dropdown.Item>
+                )}
                 <Dropdown.Divider />
                 <Dropdown.Item onClick={logout} className="d-flex align-items-center gap-2" style={{ color: 'var(--danger)' }}>
                   <FaSignOutAlt /> Sign Out

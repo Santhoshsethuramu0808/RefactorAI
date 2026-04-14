@@ -2,7 +2,7 @@
  * ReviewResults Component - Refactored and Optimized
  * Built from memoized sub-components for better performance
  */
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button, Alert } from 'react-bootstrap';
 import { useNotifications } from './NotificationSystem';
@@ -13,41 +13,158 @@ import { reviewAPI } from '../services/api';
 import { formatToIST } from '../utils/dateUtils';
 import { LoadingOverlay } from './loading';
 import { Scorecard, DetailedExplanations, PredictiveAnalytics } from './review';
+import ReviewComments from './ReviewComments';
 
-// Memoized sub-components for better performance
-const CodeDisplay = React.memo(({ code, language, filename, readOnly }) => {
-  const codeValue = useMemo(() => code || '', [code]);
+// ── Diff computation (no npm package) ────────────────────────────
+const computeDiff = (original, improved) => {
+  const origLines = (original || '').split('\n');
+  const impLines  = (improved  || '').split('\n');
+  const maxLen    = Math.max(origLines.length, impLines.length);
+  const result    = [];
+  for (let i = 0; i < maxLen; i++) {
+    const o = origLines[i] ?? null;
+    const n = impLines[i]  ?? null;
+    if (o === n)   result.push({ type: 'same',    line: o,                lineNum: i + 1 });
+    else if (o === null) result.push({ type: 'added',   line: n,          lineNum: i + 1 });
+    else if (n === null) result.push({ type: 'removed', line: o,          lineNum: i + 1 });
+    else           result.push({ type: 'changed', original: o, improved: n, lineNum: i + 1 });
+  }
+  return result;
+};
+
+// ── DiffView ─────────────────────────────────────────────────────
+const DiffView = React.memo(({ original, improved }) => {
+  const diff = useMemo(() => computeDiff(original, improved), [original, improved]);
+
+  const lineStyle = (type) => {
+    const base = {
+      display: 'flex',
+      fontFamily: 'monospace',
+      fontSize: '0.82rem',
+      lineHeight: '1.5',
+      whiteSpace: 'pre-wrap',
+      wordBreak: 'break-word',
+    };
+    if (type === 'added')   return { ...base, background: 'color-mix(in srgb, var(--success) 14%, transparent)' };
+    if (type === 'removed') return { ...base, background: 'color-mix(in srgb, var(--danger) 14%, transparent)' };
+    if (type === 'changed') return base;
+    return { ...base, background: 'transparent' };
+  };
+
+  const numStyle = {
+    minWidth: '36px',
+    textAlign: 'right',
+    paddingRight: '12px',
+    color: '#6c757d',
+    userSelect: 'none',
+    flexShrink: 0,
+  };
 
   return (
-    <div className="card border-0 shadow-sm mb-4">
-      <div className="card-header border-bottom-0 bg-transparent pb-0">
-        <div className="d-flex align-items-center">
-          <div className="bg-primary bg-opacity-10 rounded-circle p-2 me-3">
-            <FaCode className="text-primary" />
+    <div
+      className="review-code-panel tone-surface-dim"
+      style={{ fontFamily: 'monospace', fontSize: '0.82rem', overflowX: 'auto' }}
+    >
+      {diff.map((entry, idx) => {
+        if (entry.type === 'changed') {
+          return (
+            <React.Fragment key={idx}>
+              <div style={{ ...lineStyle('removed') }}>
+                <span style={numStyle}>{entry.lineNum}</span>
+                <span style={{ color: 'var(--danger)' }}>- {entry.original}</span>
+              </div>
+              <div style={{ ...lineStyle('added') }}>
+                <span style={numStyle}>{entry.lineNum}</span>
+                <span style={{ color: 'var(--success)' }}>+ {entry.improved}</span>
+              </div>
+            </React.Fragment>
+          );
+        }
+        return (
+          <div key={idx} style={lineStyle(entry.type)}>
+            <span style={numStyle}>{entry.lineNum}</span>
+            <span style={{
+              color: entry.type === 'added'   ? 'var(--success)'
+                   : entry.type === 'removed' ? 'var(--danger)'
+                   : 'var(--code-text, #d4d4d4)',
+            }}>
+              {entry.type === 'added'   ? '+ ' : entry.type === 'removed' ? '- ' : '  '}
+              {entry.line}
+            </span>
           </div>
-          <h5 className="mb-0">Code Review</h5>
-          <span className={`badge bg-info text-white ms-2`}>
+        );
+      })}
+    </div>
+  );
+});
+
+DiffView.displayName = 'DiffView';
+
+// Memoized sub-components for better performance
+const CodeDisplay = React.memo(({ code, language, filename, readOnly, improvedCode }) => {
+  const codeValue = useMemo(() => code || '', [code]);
+  const hasImproved = Boolean(improvedCode);
+  // 'original' | 'improved' | 'diff'
+  const [codeView, setCodeView] = useState('original');
+
+  const tabBtn = (key, label) => (
+    <button
+      key={key}
+      onClick={() => setCodeView(key)}
+      style={{
+        padding: '4px 12px',
+        borderRadius: '6px',
+        border: codeView === key
+          ? '1px solid var(--primary)'
+          : '1px solid var(--border-color, rgba(255,255,255,0.12))',
+        background: codeView === key ? 'var(--primary)' : 'transparent',
+        color: codeView === key ? '#fff' : 'var(--text-muted)',
+        fontSize: '0.78rem',
+        fontWeight: 600,
+        cursor: 'pointer',
+        transition: 'all 0.15s',
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div className="paas-card mb-4">
+      <div className="pb-2">
+        <div className="d-flex align-items-center flex-wrap gap-2">
+          <div className="rounded-circle p-2 me-3 tone-surface-high">
+            <FaCode style={{ color: 'var(--primary)' }} />
+          </div>
+          <h5 className="mb-0" style={{ color: 'var(--text-primary)' }}>Code Review</h5>
+          <span className="paas-badge paas-badge-info ms-2">
             {language?.toUpperCase() || 'N/A'}
           </span>
+
+          {/* View toggle buttons — only shown when improved code exists */}
+          {hasImproved && (
+            <div className="d-flex gap-1 ms-auto">
+              {tabBtn('original', 'Original')}
+              {tabBtn('improved', 'Improved')}
+              {tabBtn('diff', 'Diff')}
+            </div>
+          )}
         </div>
       </div>
-      <div className="card-body">
-        <div className="alert alert-info mb-3">
+      <div>
+        <div className="paas-card mb-3 tone-surface-high" style={{ padding: 'var(--space-3)' }}>
           <strong>File:</strong> {filename}
         </div>
-        <div
-          style={{
-            backgroundColor: '#1e1e1e',
-            padding: '16px',
-            borderRadius: '8px',
-            maxHeight: '500px',
-            overflow: 'auto'
-          }}
-        >
-          <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-            <code>{codeValue}</code>
-          </pre>
-        </div>
+
+        {codeView === 'diff' && hasImproved ? (
+          <DiffView original={codeValue} improved={improvedCode} />
+        ) : (
+          <div className="review-code-panel tone-surface-dim">
+            <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'var(--code-text, #d4d4d4)' }}>
+              <code>{codeView === 'improved' && hasImproved ? improvedCode : codeValue}</code>
+            </pre>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -61,9 +178,9 @@ const OnlineStatus = React.memo(({ isOnline }) => {
 
   return (
     <div className="d-flex align-items-center gap-3 mt-2 mt-md-0">
-      <div className="d-flex align-items-center bg-light rounded-pill px-3 py-2">
+      <div className="d-flex align-items-center paas-card" style={{ padding: 'var(--space-2) var(--space-3)' }}>
         <FaCloud className={statusClass} />
-        <span className={`fw-semibold ${statusClass}`}>
+        <span className={`fw-semibold ${statusClass} ms-2`}>
           {statusText}
         </span>
       </div>
@@ -112,10 +229,10 @@ const ReviewResults = () => {
       critical: 'danger',
       high: 'warning',
       medium: 'info',
-      low: 'secondary',
-      info: 'secondary'
+      low: 'info',
+      info: 'info'
     };
-    return colors[severity] || 'secondary';
+    return colors[severity] || 'info';
   }, []);
 
   // Memoize handlers
@@ -136,8 +253,8 @@ Date: ${formatToIST(submission.createdAt)}
 SCORE CARD
 -----------
 ${Object.entries(review.scorecard || {}).map(([key, value]) =>
-  `${key.replace('_', ' ')}: ${value}/100`
-).join('\n')}
+      `${key.replace('_', ' ')}: ${value}/100`
+    ).join('\n')}
 
 PREDICTIVE ANALYTICS
 ----------------------
@@ -148,7 +265,7 @@ Technical Debt: ${review.predictive_analytics?.technicalDebtAnalysis?.technicalD
 AI SUGGESTIONS
 ---------------
 ${filteredSuggestions.map((s, i) =>
-  `${i + 1}. [${s.severity.toUpperCase()}] ${s.type || 'General'} (Line ${s.line_number || 'N/A'})
+      `${i + 1}. [${s.severity.toUpperCase()}] ${s.type || 'General'} (Line ${s.line_number || 'N/A'})
 
    ${s.description}
 
@@ -166,51 +283,64 @@ ${filteredSuggestions.map((s, i) =>
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 100);
 
     addNotification('Report downloaded successfully', 'success');
   }, [submission, review, filteredSuggestions, addNotification]);
 
+  const pollTimerRef = useRef(null);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
   const fetchReview = useCallback(async () => {
-    if (isOnline) {
-      try {
-        const res = await reviewAPI.getSubmission(id);
-
-        const mappedSubmission = {
-          id: res.data.id,
-          filename: res.data.filename,
-          language: res.data.language,
-          reviewType: res.data.review_type,
-          code: res.data.code,
-          createdAt: res.data.created_at,
-          title: res.data.filename
-        };
-
-        setSubmission(mappedSubmission);
-
-        if (res.data.review_result) {
-          setReview(res.data.review_result);
-        } else {
-          setReview({
-            status: res.data.status
-          });
-        }
-      } catch (error) {
-        setError('Failed to load review');
-        addNotification('Failed to load review', 'danger');
-        console.error('Error fetching review:', error);
-      } finally {
-        setLoading(false);
-      }
-    } else {
+    if (!isOnline) {
       setError('Cannot load review while offline');
       setLoading(false);
+      return;
     }
-  }, [id, isOnline, addNotification]);
+    try {
+      const res = await reviewAPI.getSubmission(id);
+      const d = res.data;
+
+      setSubmission({
+        id: d.id,
+        filename: d.filename,
+        language: d.language,
+        reviewType: d.review_type,
+        code: d.code,
+        createdAt: d.created_at,
+        title: d.filename
+      });
+
+      if (d.status === 'completed' && d.review_result) {
+        stopPolling();
+        setReview(d.review_result);
+        setLoading(false);
+      } else if (d.status === 'failed') {
+        stopPolling();
+        setError(d.error_message || 'Review failed. Please try again.');
+        setLoading(false);
+      }
+      // still processing — keep polling (interval handles next call)
+    } catch (err) {
+      stopPolling();
+      setError('Failed to load review');
+      addNotification('Failed to load review', 'danger');
+      setLoading(false);
+    }
+  }, [id, isOnline, addNotification, stopPolling]);
 
   useEffect(() => {
-    fetchReview();
-  }, [fetchReview]);
+    fetchReview(); // immediate first fetch
+    // Poll every 2 seconds while processing
+    pollTimerRef.current = setInterval(fetchReview, 2000);
+    return () => stopPolling();
+  }, [fetchReview, stopPolling]);
 
   if (loading) {
     return (
@@ -257,10 +387,10 @@ ${filteredSuggestions.map((s, i) =>
 
   return (
     <Layout>
-      <div className="mb-4">
+      <div className="page-hero mb-4">
         <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-3">
           <div>
-            <h2 className="display-6 fw-bold mb-2">
+            <h2 className="display-6 fw-bold mb-2" style={{ color: 'var(--text-primary)' }}>
               <FaLightbulb className="me-2 text-primary" />
               Review Results
             </h2>
@@ -278,6 +408,7 @@ ${filteredSuggestions.map((s, i) =>
             language={submission.language}
             filename={submission.filename}
             readOnly={true}
+            improvedCode={review?.improvedCode || submission?.review_result?.improvedCode || null}
           />
 
           {/* Scorecard - Memoized Sub-component */}
@@ -287,49 +418,49 @@ ${filteredSuggestions.map((s, i) =>
 
           {/* AI Suggestions */}
           {review?.aiSuggestions && (
-            <div className="card border-0 shadow-sm mb-4">
-              <div className="card-header border-bottom-0 bg-transparent pb-0">
-                <h5 className="mb-0">AI Suggestions</h5>
-                <span className="badge bg-warning text-white ms-2">
+            <div className="paas-card mb-4">
+              <div className="pb-2">
+                <h5 className="mb-0" style={{ color: 'var(--text-primary)' }}>AI Suggestions</h5>
+                <span className="paas-badge paas-badge-warning ms-2">
                   {filteredSuggestions.length} Suggestions
                 </span>
               </div>
-              <div className="card-body">
+              <div>
                 {filteredSuggestions.length === 0 ? (
                   <div className="text-center py-5">
-                    <div className="bg-success bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center mx-auto mb-4"
-                         style={{ width: '80px', height: '80px' }}>
-                      <FaCheck className="text-success" style={{ fontSize: '2rem' }} />
+                    <div className="rounded-circle d-flex align-items-center justify-content-center mx-auto mb-4"
+                      style={{ width: '80px', height: '80px' }}>
+                      <FaCheck style={{ fontSize: '2rem', color: 'var(--success)' }} />
                     </div>
-                    <h5 className="text-success mb-2">Great Job!</h5>
+                    <h5 className="mb-2" style={{ color: 'var(--success)' }}>Great Job!</h5>
                     <p className="text-muted">No suggestions found. Your code looks great!</p>
                   </div>
                 ) : (
                   <div className="row g-3">
                     {filteredSuggestions.map((suggestion, index) => (
                       <div key={index} className="col-md-6">
-                        <div className={`card border-start border-${getSeverityColor(suggestion.severity)} h-100`}>
-                          <div className="card-body">
+                        <div className={`ai-suggestion-card severity-${suggestion.severity || 'info'}`}>
+                          <div>
                             <div className="d-flex justify-content-between align-items-start mb-2">
-                              <span className={`badge bg-${getSeverityColor(suggestion.severity)} subtitle text-white`}>
+                              <span className={`paas-badge paas-badge-${getSeverityColor(suggestion.severity)}`}>
                                 {suggestion.severity ? suggestion.severity.toUpperCase() : 'N/A'}
                               </span>
                               {suggestion.line_number && (
                                 <small className="text-muted">Line {suggestion.line_number}</small>
                               )}
                             </div>
-                            <h6 className="card-title mb-2">{suggestion.type || 'General Issue'}</h6>
-                            <p className="card-text text-muted mb-2">{suggestion.description}</p>
+                            <h6 className="mb-2" style={{ color: 'var(--text-primary)' }}>{suggestion.type || 'General Issue'}</h6>
+                            <p className="text-muted mb-2">{suggestion.description}</p>
                             {suggestion.explanation && (
-                              <p className="card-text text-info small mb-0">
+                              <p className="small mb-0" style={{ color: 'var(--info)' }}>
                                 <small><i>Explanation:</i> {suggestion.explanation}</small>
                               </p>
                             )}
                             {suggestion.suggestedFix && (
-                              <div className="bg-light rounded p-2 mt-2">
-                                <small className="text-primary">Suggested Fix:</small>
-                                <pre className="mb-0 mt-1 p-2 bg-white rounded small"
-                                     style={{ overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
+                              <div className="tone-surface-high rounded p-2 mt-2">
+                                <small style={{ color: 'var(--primary)' }}>Suggested Fix:</small>
+                                <pre className="mb-0 mt-1 p-2 rounded small tone-surface-dim"
+                                  style={{ overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
                                   {suggestion.suggestedFix}
                                 </pre>
                               </div>
@@ -357,21 +488,19 @@ ${filteredSuggestions.map((s, i) =>
           )}
 
           {/* Action Buttons */}
-          <div className="card border-0 shadow-sm">
-            <div className="card-body">
+          <div className="paas-card">
+            <div>
               <div className="d-flex flex-wrap gap-3">
                 <Button
-                  variant="primary"
+                  className="paas-btn paas-btn-primary"
                   size="lg"
-                  className="rounded-pill px-5 py-3"
                   onClick={handleDownloadReport}
                 >
                   Download Report
                 </Button>
                 <Button
-                  variant="outline-secondary"
+                  className="paas-btn paas-btn-secondary"
                   size="lg"
-                  className="rounded-pill px-5 py-3"
                   onClick={() => navigate('/editor')}
                 >
                   Submit Another Code
@@ -379,6 +508,11 @@ ${filteredSuggestions.map((s, i) =>
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Team Comments */}
+        <div className="col-lg-12">
+          <ReviewComments reviewId={submission?.id || submission?._id} />
         </div>
       </div>
     </Layout>

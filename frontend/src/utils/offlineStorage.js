@@ -1,4 +1,4 @@
-// Offline storage utility for the AI Code Reviewer
+// Offline storage utility for Refactor AI
 // Handles caching of code submissions and reviews when offline
 
 class OfflineStorage {

@@ -1,11 +1,10 @@
-/* SkeletonCard Styles */
+/* SkeletonCard — theme-aware */
 .skeleton-card {
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 16px;
+  background: color-mix(in srgb, var(--surface-container-highest, #2d3449) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--outline-variant, #464554) 15%, transparent);
+  border-radius: var(--radius-lg, 1rem);
+  padding: 20px;
   margin-bottom: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 .skeleton-card-header {
@@ -31,9 +30,5 @@
   justify-content: flex-end;
 }
 
-/* Dark variant */
-.skeleton-card.dark {
-  background: #1f2937;
-  border-color: #374151;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-}
+/* Keep .dark class for backwards-compat but it's now a no-op */
+.skeleton-card.dark {}

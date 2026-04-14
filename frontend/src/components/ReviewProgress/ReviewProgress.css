@@ -1,0 +1,242 @@
+/**
+ * ReviewProgress Component Styles (flow.md v1.3.0)
+ *
+ * Styles for real-time review progress display
+ */
+
+.review-progress-wrapper {
+  padding: 20px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  max-width: 500px;
+  margin: 0 auto;
+}
+
+/* Connecting state */
+.review-progress.connecting {
+  text-align: center;
+  padding: 40px 20px;
+}
+
+.progress-spinner {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 20px;
+  border: 4px solid #f3f3f3;
+  border-top: 4px solid #3498db;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* Processing state */
+.review-progress.processing {
+  padding: 20px;
+}
+
+.progress-container {
+  margin-bottom: 20px;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 24px;
+  background: #f0f0f0;
+  border-radius: 12px;
+  overflow: hidden;
+  position: relative;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #3498db, #2ecc71);
+  transition: width 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.progress-text {
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.phase-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px;
+  background: #f8f9fa;
+  border-radius: 6px;
+  margin-bottom: 15px;
+}
+
+.phase-icon {
+  font-size: 24px;
+}
+
+.phase-label {
+  font-size: 14px;
+  color: #333;
+  font-weight: 500;
+}
+
+.progress-message {
+  text-align: center;
+  color: #666;
+  font-size: 14px;
+  margin: 0;
+}
+
+/* Completed state */
+.review-progress.completed {
+  text-align: center;
+  padding: 40px 20px;
+}
+
+.completion-icon {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 20px;
+  background: #2ecc71;
+  color: #fff;
+  font-size: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.review-progress.completed h3 {
+  margin: 0 0 10px;
+  color: #2ecc71;
+}
+
+.refresh-hint {
+  color: #999;
+  font-size: 13px;
+  margin: 10px 0 0;
+}
+
+/* Failed state */
+.review-progress.failed {
+  text-align: center;
+  padding: 40px 20px;
+}
+
+.error-icon {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 20px;
+  background: #e74c3c;
+  color: #fff;
+  font-size: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.review-progress.failed h3,
+.review-progress.error h3 {
+  margin: 0 0 10px;
+  color: #e74c3c;
+}
+
+.error-message {
+  color: #666;
+  margin-bottom: 20px;
+}
+
+.retry-button,
+.check-button {
+  padding: 10px 20px;
+  background: #3498db;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.retry-button:hover,
+.check-button:hover {
+  background: #2980b9;
+}
+
+/* Timeout state */
+.review-progress.timeout {
+  text-align: center;
+  padding: 40px 20px;
+}
+
+.timeout-icon {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 20px;
+  background: #f39c12;
+  color: #fff;
+  font-size: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.review-progress.timeout h3 {
+  margin: 0 0 10px;
+  color: #f39c12;
+}
+
+.timeout-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 20px;
+}
+
+.check-button {
+  background: #95a5a6;
+}
+
+.check-button:hover {
+  background: #7f8c8d;
+}
+
+/* Error state */
+.review-progress.error {
+  text-align: center;
+  padding: 40px 20px;
+}
+
+/* Responsive adjustments */
+@media (max-width: 600px) {
+  .review-progress-wrapper {
+    padding: 15px;
+  }
+
+  .phase-info {
+    padding: 10px;
+  }
+
+  .phase-icon {
+    font-size: 20px;
+  }
+
+  .timeout-actions {
+    flex-direction: column;
+  }
+
+  .retry-button,
+  .check-button {
+    width: 100%;
+  }
+}

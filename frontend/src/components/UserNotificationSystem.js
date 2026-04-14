@@ -4,6 +4,8 @@ import { AuthContext } from '../contexts/AuthContext';
 import { FaBell, FaCheck, FaCheckDouble } from 'react-icons/fa';
 import { formatToIST } from '../utils/dateUtils';
 
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+
 const UserNotificationSystem = () => {
   const { user, token } = useContext(AuthContext);
   const [notifications, setNotifications] = useState([]);
@@ -15,7 +17,7 @@ const UserNotificationSystem = () => {
 
     try {
       setLoading(true);
-      const response = await fetch('/api/notifications/my-notifications', {
+      const response = await fetch(`${API_BASE_URL}/notifications/my-notifications`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -38,7 +40,7 @@ const UserNotificationSystem = () => {
     if (!token) return;
 
     try {
-      const response = await fetch(`/api/notifications/mark-as-read/${notificationId}`, {
+      const response = await fetch(`${API_BASE_URL}/notifications/mark-as-read/${notificationId}`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -64,7 +66,7 @@ const UserNotificationSystem = () => {
     if (!token) return;
 
     try {
-      const response = await fetch('/api/notifications/mark-all-as-read', {
+      const response = await fetch(`${API_BASE_URL}/notifications/mark-all-as-read`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,

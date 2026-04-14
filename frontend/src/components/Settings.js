@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Container, Row, Col, Card, Form, Button, Alert, Tab, Nav, Spinner } from 'react-bootstrap';
 import Layout from './Layout';
-import { FaCog, FaBell, FaLock, FaPalette, FaSave, FaGithub, FaSync } from 'react-icons/fa';
-import { githubAPI } from '../services/api';
+import { FaCog, FaBell, FaLock, FaPalette, FaSave, FaGithub, FaSync, FaRobot } from 'react-icons/fa';
+import { githubAPI, authAPI, settingsAPI } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 
 const Settings = () => {
+  const { updateProfile } = useAuth();
   const [activeTab, setActiveTab] = useState('profile');
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('info');
@@ -36,30 +38,26 @@ const Settings = () => {
   const [githubToken, setGithubToken] = useState('');
   const [isConnecting, setIsConnecting] = useState(false);
 
+  // AI Provider settings
+  const [aiProvider, setAiProvider] = useState('groq');
+  const [aiApiKey, setAiApiKey] = useState('');
+  const [hasCustomKey, setHasCustomKey] = useState(false);
+  const [savingAi, setSavingAi] = useState(false);
+
   // Fetch user settings on component mount
   useEffect(() => {
     fetchSettings();
+    settingsAPI.getAiProvider().then(res => {
+      setAiProvider(res.data.provider || 'groq');
+      setHasCustomKey(res.data.has_custom_key || false);
+    }).catch(() => {});
   }, []);
 
   const fetchSettings = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        throw new Error('No authentication token found');
-      }
-
-      const response = await fetch('/api/auth/profile', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch settings');
-      }
-
-      const data = await response.json();
+      const res = await authAPI.getProfile();
+      const data = res.data.user || res.data;
 
       // Map backend field names to frontend state
       setSettings({
@@ -98,16 +96,10 @@ const Settings = () => {
     setMessage('');
 
     try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        throw new Error('No authentication token found');
-      }
-
       // Map frontend field names to backend field names
       const updateData = {
         first_name: settings.firstName,
         last_name: settings.lastName,
-        email: settings.email,
         bio: settings.bio,
         email_notifications: settings.emailNotifications,
         push_notifications: settings.pushNotifications,
@@ -118,29 +110,18 @@ const Settings = () => {
         language_preference: settings.language
       };
 
-      const response = await fetch('/api/auth/profile', {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(updateData)
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to save settings');
-      }
-
-      const data = await response.json();
+      const res = await updateProfile(updateData);
+      const updatedUser = res || {};
 
       // Update settings from response
-      setSettings(prev => ({
-        ...prev,
-        firstName: data.user.first_name,
-        lastName: data.user.last_name,
-        email: data.user.email
-      }));
+      if (updatedUser.first_name) {
+        setSettings(prev => ({
+          ...prev,
+          firstName: updatedUser.first_name,
+          lastName: updatedUser.last_name,
+          email: updatedUser.email
+        }));
+      }
 
       setMessage('Settings saved successfully!');
       setMessageType('success');
@@ -151,7 +132,7 @@ const Settings = () => {
       }, 3000);
     } catch (error) {
       console.error('Error saving settings:', error);
-      setMessage(error.message || 'Failed to save settings. Please try again.');
+      setMessage(error.response?.data?.message || error.message || 'Failed to save settings. Please try again.');
       setMessageType('danger');
     } finally {
       setIsSaving(false);
@@ -225,7 +206,7 @@ const Settings = () => {
                 <Tab.Container activeKey={activeTab}>
                   <Row className="g-0">
                     <Col md={3}>
-                      <Nav variant="pills" className="flex-column p-3 bg-light rounded-start">
+                      <Nav variant="pills" className="flex-column p-3 rounded-start" style={{ background: 'var(--surface-container-low)' }}>
                         <Nav.Item>
                           <Nav.Link
                             eventKey="profile"
@@ -269,6 +250,15 @@ const Settings = () => {
                             className="rounded-pill mt-2"
                           >
                             <FaGithub className="me-2" /> Integrations
+                          </Nav.Link>
+                        </Nav.Item>
+                        <Nav.Item>
+                          <Nav.Link
+                            eventKey="ai-provider"
+                            onClick={() => setActiveTab('ai-provider')}
+                            className="rounded-pill mt-2"
+                          >
+                            <FaRobot className="me-2" /> AI Provider
                           </Nav.Link>
                         </Nav.Item>
                       </Nav>
@@ -525,7 +515,7 @@ const Settings = () => {
 
                         <Tab.Pane eventKey="integrations">
                           <h5 className="mb-4">Integrations</h5>
-                          <Card className="border-0 shadow-sm bg-light">
+                          <Card className="border-0 shadow-sm" style={{ background: 'var(--surface-container)' }}>
                             <Card.Body>
                               <div className="d-flex align-items-center mb-3">
                                 <FaGithub size={32} className="me-3" />
@@ -567,6 +557,98 @@ const Settings = () => {
                                   )}
                                 </Button>
                               </Form>
+                            </Card.Body>
+                          </Card>
+                        </Tab.Pane>
+
+                        {/* AI Provider Tab */}
+                        <Tab.Pane eventKey="ai-provider">
+                          <h5 className="mb-4"><FaRobot className="me-2" />AI Provider Settings</h5>
+                          <Card className="border-0 mb-4" style={{ background: 'var(--surface-container)' }}>
+                            <Card.Body>
+                              <p className="text-muted small mb-3">
+                                Choose which AI provider powers your code reviews. You can use your own API key for non-Groq providers.
+                              </p>
+                              <Form.Group className="mb-3">
+                                <Form.Label className="fw-semibold">AI Provider</Form.Label>
+                                <Form.Select
+                                  value={aiProvider}
+                                  onChange={e => setAiProvider(e.target.value)}
+                                  className="rounded-pill"
+                                  disabled={savingAi}
+                                >
+                                  <option value="groq">Groq (Default — llama-3.3-70b)</option>
+                                  <option value="openai">OpenAI (GPT-4o-mini)</option>
+                                  <option value="anthropic">Anthropic (Claude Haiku)</option>
+                                </Form.Select>
+                              </Form.Group>
+                              {aiProvider !== 'groq' && (
+                                <Form.Group className="mb-3">
+                                  <Form.Label className="fw-semibold">
+                                    {aiProvider === 'openai' ? 'OpenAI' : 'Anthropic'} API Key
+                                    {hasCustomKey && <span className="text-success ms-2 small">✓ Saved</span>}
+                                  </Form.Label>
+                                  <Form.Control
+                                    type="password"
+                                    className="rounded-pill"
+                                    value={aiApiKey}
+                                    onChange={e => setAiApiKey(e.target.value)}
+                                    placeholder={hasCustomKey ? '••••••••••••••• (leave blank to keep current)' : `Enter your ${aiProvider} API key`}
+                                    disabled={savingAi}
+                                  />
+                                </Form.Group>
+                              )}
+                              <div className="d-flex gap-2">
+                                <Button
+                                  variant="primary"
+                                  className="rounded-pill"
+                                  disabled={savingAi}
+                                  onClick={async () => {
+                                    setSavingAi(true);
+                                    try {
+                                      const payload = { provider: aiProvider };
+                                      if (aiApiKey.trim()) payload.api_key = aiApiKey.trim();
+                                      await settingsAPI.updateAiProvider(payload);
+                                      if (aiApiKey.trim()) setHasCustomKey(aiProvider !== 'groq');
+                                      setAiApiKey('');
+                                      setMessage('AI provider saved!');
+                                      setMessageType('success');
+                                      setTimeout(() => setMessage(''), 3000);
+                                    } catch (err) {
+                                      setMessage(err.response?.data?.error || 'Failed to save AI provider');
+                                      setMessageType('danger');
+                                    } finally {
+                                      setSavingAi(false);
+                                    }
+                                  }}
+                                >
+                                  {savingAi ? 'Saving...' : <><FaSave className="me-2" />Save Provider</>}
+                                </Button>
+                                {hasCustomKey && aiProvider !== 'groq' && (
+                                  <Button
+                                    variant="outline-danger"
+                                    className="rounded-pill"
+                                    disabled={savingAi}
+                                    onClick={async () => {
+                                      setSavingAi(true);
+                                      try {
+                                        await settingsAPI.updateAiProvider({ provider: aiProvider, clear_key: true });
+                                        setHasCustomKey(false);
+                                        setMessage('API key removed');
+                                        setMessageType('info');
+                                        setTimeout(() => setMessage(''), 3000);
+                                      } catch {
+                                        setMessage('Failed to remove key');
+                                        setMessageType('danger');
+                                      } finally {
+                                        setSavingAi(false);
+                                      }
+                                    }}
+                                  >
+                                    Remove Key
+                                  </Button>
+                                )}
+                              </div>
                             </Card.Body>
                           </Card>
                         </Tab.Pane>

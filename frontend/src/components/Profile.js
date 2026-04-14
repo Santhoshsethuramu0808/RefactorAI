@@ -154,7 +154,7 @@ const Profile = () => {
                         <Form.Control
                           type="text"
                           name="createdAt"
-                          value={formatDateOnlyToIST(formData.createdAt)}
+                          value={formData.createdAt ? formatDateOnlyToIST(formData.createdAt) : 'N/A'}
                           onChange={handleChange}
                           disabled
                           className="rounded-pill bg-light"
@@ -179,13 +179,13 @@ const Profile = () => {
                           variant="outline-secondary"
                           onClick={() => {
                             setEditMode(false);
-                            // Reset form to original values
+                            // Reset form to original values using same mapping as useEffect
                             setFormData({
-                              firstName: user.firstName || '',
-                              lastName: user.lastName || '',
+                              firstName: user.firstName || user.first_name || user.name || '',
+                              lastName: user.lastName || user.last_name || '',
                               email: user.email || '',
                               role: user.role || '',
-                              createdAt: user.createdAt || ''
+                              createdAt: user.createdAt || user.created_at || ''
                             });
                             setMessage('');
                           }}

@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useCallback, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { useNotifications } from '../components/NotificationSystem';
 import Layout from './Layout';
 import { reviewAPI } from '../services/api';
+import { useCache } from '../utils/useCache';
 import { Button } from 'react-bootstrap';
 import {
   FaCode,
@@ -12,50 +12,70 @@ import {
   FaClock,
   FaLightbulb,
   FaStar,
+  FaCog,
   FaArrowRight,
   FaCheckCircle,
-  FaSpinner
+  FaSpinner,
+  FaBug
 } from 'react-icons/fa';
 import { formatDateOnlyToIST } from '../utils/dateUtils';
 import { SkeletonCard, SkeletonList, LoadingOverlay } from './loading';
 
+// Light regex-based sanitization for performance
+const sanitizeText = (text) => {
+  if (!text) return '';
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+};
+
 const Dashboard = () => {
-  const [submissions, setSubmissions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({
-    totalReviews: 0,
-    languagesUsed: 0,
-    avgScore: 0,
-    completedReviews: 0
-  });
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { addNotification } = useNotifications();
 
-  const fetchSubmissions = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await reviewAPI.getSubmissions();
-      setSubmissions(res.data.submissions || []);
+  // Role-based access controls
+  const isAdmin = user?.role === 'admin';
+  const isDeveloper = user?.role === 'developer' || isAdmin;
 
-      // Calculate stats from submissions
-      const submissionsData = res.data.submissions || [];
-      setStats({
-        totalReviews: submissionsData.length,
-        languagesUsed: [...new Set(submissionsData.map(s => s.language))].length,
-        avgScore: submissionsData.reduce((acc, s) => acc + (s.scorecard?.code_quality || 0), 0) / (submissionsData.length || 1) || 0,
-        completedReviews: submissionsData.filter(s => s.status === 'completed').length
-      });
-    } catch (error) {
-      console.error('Error fetching submissions:', error);
-      addNotification('Failed to load submissions', 'danger');
-    }
-    setLoading(false);
-  }, [addNotification]);
+  // Use cache hook for submissions with stale-while-revalidate
+  const { data: response, loading, refetch, error } = useCache(
+    'dashboard-submissions',
+    () => reviewAPI.getSubmissions(1, 5), // Only fetch 5 for dashboard
+    { ttl: 60000 } // 60 second cache
+  );
+
+  // Handle cache errors gracefully - use useEffect to avoid calling refetch during render
+  const submissions = useMemo(
+    () => (error ? [] : (response?.data?.submissions || [])),
+    [error, response]
+  );
 
   useEffect(() => {
-    fetchSubmissions();
-  }, [fetchSubmissions]);
+    if (error && !loading) {
+      console.error('Failed to load submissions:', error);
+      // Attempt to refetch after a brief delay
+      const timer = setTimeout(() => refetch(), 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [error, loading, refetch]);
+
+  // Derive stats from backend-computed $facet aggregation (covers ALL user reviews, not just the 5 fetched)
+  const stats = useMemo(() => {
+    const backendStats = response?.data?.stats || {};
+    return {
+      totalReviews: backendStats.totalReviews ?? (response?.data?.total || 0),
+      completedReviews: backendStats.completedReviews ?? submissions.filter(s => s.status === 'completed').length,
+      languagesUsed: Array.isArray(backendStats.languages) ? backendStats.languages.filter(Boolean).length : [...new Set(submissions.map(s => s.language))].length,
+      avgScore: Math.round(backendStats.avgScore || 0)
+    };
+  }, [response, submissions]);
+
+  const fetchSubmissions = useCallback(() => {
+    refetch();
+  }, [refetch]);
 
   const getLanguageColor = (lang) => {
     const colors = {
@@ -84,34 +104,27 @@ const Dashboard = () => {
     <Layout>
       <LoadingOverlay isLoading={loading} message="Loading your dashboard..." />
 
-      {/* Main Content */}
-      <>
-        {/* Background */}
-        <div className="paas-background"></div>
-
-        {/* Welcome Header */}
-        <div className="mb-5 paas-animate-fade-in">
-          <div className="d-flex justify-content-between align-items-start">
-            <div>
-              <h1 className="fw-bold mb-2" style={{ fontSize: '2rem', color: 'var(--text-primary)' }}>
-                Welcome back, {user?.firstName || user?.first_name || user?.name || user?.email?.split('@')[0]}
-              </h1>
-              <p className="mb-0" style={{ color: 'var(--text-secondary)', fontSize: '1rem' }}>
-                AI-powered code analysis platform
-              </p>
-            </div>
-            <Button
-              className="paas-btn-primary"
-              onClick={() => navigate('/editor')}
-            >
-              <FaRocket className="me-2" />
-              New Review
-            </Button>
-          </div>
+      {/* Welcome Header */}
+      <div className="page-hero paas-animate-fade-in d-flex justify-content-between align-items-end">
+        <div>
+          <h1 className="fw-bold mb-1" style={{ color: 'var(--text-primary)' }}>
+            Welcome back, {sanitizeText(user?.firstName || user?.first_name || user?.name || user?.email?.split('@')[0] || 'User')}
+          </h1>
+          <p className="mb-0 text-muted" style={{ fontSize: '0.875rem' }}>
+            Here's what's happening with your code reviews today.
+          </p>
         </div>
+        <Button
+          className="paas-btn paas-btn-primary"
+          onClick={() => navigate('/editor')}
+        >
+          <FaRocket className="me-2" />
+          New Review
+        </Button>
+      </div>
 
-        {/* Stats Cards */}
-        <div className="row g-4 mb-5">
+      {/* Stats Cards */}
+      <div className="row g-4 mb-5">
         {loading ? (
           <>
             <div className="col-md-3 col-sm-6">
@@ -131,7 +144,7 @@ const Dashboard = () => {
           <>
             <div className="col-md-3 col-sm-6">
               <div className="paas-stat-card paas-animate-fade-in" style={{ animationDelay: '0ms' }}>
-                <div className="paas-stat-icon">
+                <div className="paas-stat-icon" style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}>
                   <FaCode />
                 </div>
                 <div className="paas-stat-value">{stats.totalReviews}</div>
@@ -140,7 +153,7 @@ const Dashboard = () => {
             </div>
             <div className="col-md-3 col-sm-6">
               <div className="paas-stat-card paas-animate-fade-in" style={{ animationDelay: '50ms' }}>
-                <div className="paas-stat-icon" style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' }}>
+                <div className="paas-stat-icon" style={{ background: 'var(--success-light)', color: 'var(--success)' }}>
                   <FaCheckCircle />
                 </div>
                 <div className="paas-stat-value">{stats.completedReviews}</div>
@@ -149,8 +162,8 @@ const Dashboard = () => {
             </div>
             <div className="col-md-3 col-sm-6">
               <div className="paas-stat-card paas-animate-fade-in" style={{ animationDelay: '100ms' }}>
-                <div className="paas-stat-icon" style={{ background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)' }}>
-                  <FaChartLine />
+                <div className="paas-stat-icon" style={{ background: 'rgba(139, 92, 246, 0.1)', color: 'var(--accent)' }}>
+                  <FaChartLine aria-label="Reviews completed" />
                 </div>
                 <div className="paas-stat-value">{stats.languagesUsed}</div>
                 <div className="paas-stat-label">Languages</div>
@@ -158,7 +171,7 @@ const Dashboard = () => {
             </div>
             <div className="col-md-3 col-sm-6">
               <div className="paas-stat-card paas-animate-fade-in" style={{ animationDelay: '150ms' }}>
-                <div className="paas-stat-icon" style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' }}>
+                <div className="paas-stat-icon" style={{ background: 'var(--warning-light)', color: 'var(--warning)' }}>
                   <FaStar />
                 </div>
                 <div className="paas-stat-value">{Math.round(stats.avgScore)}</div>
@@ -167,9 +180,9 @@ const Dashboard = () => {
             </div>
           </>
         )}
-        </div>
+      </div>
 
-        <div className="row g-4">
+      <div className="row g-4">
         {/* Main Content - Submissions */}
         <div className="col-lg-8">
           <div className="paas-card paas-animate-slide-in" style={{ animationDelay: '200ms' }}>
@@ -246,35 +259,39 @@ const Dashboard = () => {
                     <div className="d-flex justify-content-between align-items-start">
                       <div className="flex-grow-1">
                         <div className="d-flex align-items-center gap-2 mb-2">
-                          <h5 className="fw-bold mb-0" style={{ color: 'var(--text-primary)' }}>
-                            {submission.title || 'Untitled Review'}
+                          <h5 className="fw-bold mb-0" style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-heading)' }}>
+                            {sanitizeText(submission.title) || 'Untitled Review'}
                           </h5>
                           <span
-                            className="paas-badge paas-badge-info"
+                            className="paas-badge"
                             style={{
-                              background: `${getLanguageColor(submission.language)}20`,
-                              color: getLanguageColor(submission.language)
+                              background: `${getLanguageColor(submission.language)}15`,
+                              color: getLanguageColor(submission.language),
+                              border: `1px solid ${getLanguageColor(submission.language)}30`
                             }}
                           >
                             {submission.language ? submission.language.toUpperCase() : 'N/A'}
                           </span>
                           {submission.isDraft && (
-                            <span className="paas-badge paas-badge-warning">Draft</span>
+                            <span className="paas-badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25">Draft</span>
                           )}
                           {submission.status === 'completed' && (
-                            <span className="paas-badge paas-badge-success">
-                              <FaCheckCircle className="me-1" />
+                            <span className="paas-badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 d-flex align-items-center gap-1">
+                              <FaCheckCircle size={10} />
                               Completed
                             </span>
                           )}
                         </div>
-                        <div className="d-flex align-items-center gap-3" style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
+                        <div className="d-flex align-items-center gap-3" style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 500 }}>
                           <span className="d-flex align-items-center gap-1">
-                            <FaClock />
+                            <FaClock size={12} />
                             {formatDateOnlyToIST(submission.createdAt)}
                           </span>
                           {submission.reviewType && (
-                            <span className="text-capitalize">{submission.reviewType} Review</span>
+                            <span className="d-flex align-items-center gap-1 text-capitalize">
+                              <FaCode size={12} />
+                              {submission.reviewType}
+                            </span>
                           )}
                         </div>
                         {submission.scorecard && (
@@ -347,6 +364,38 @@ const Dashboard = () => {
                   <FaChartLine className="me-2" />
                   View History
                 </Button>
+                {/* Developer/Admin Actions */}
+                {isDeveloper && (
+                  <>
+                    <Button
+                      className="paas-btn-secondary"
+                      onClick={() => navigate('/bugs')}
+                      style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                    >
+                      <FaBug className="me-2" />
+                      Bug Reports
+                    </Button>
+                    <Button
+                      className="paas-btn-secondary"
+                      onClick={() => navigate('/admin/analytics')}
+                      style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}
+                    >
+                      <FaChartLine className="me-2" />
+                      Analytics
+                    </Button>
+                  </>
+                )}
+                {/* Admin Only Actions */}
+                {isAdmin && (
+                  <Button
+                    className="paas-btn-secondary"
+                    onClick={() => navigate('/admin')}
+                    style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                  >
+                    <FaCog className="me-2" />
+                    Admin Panel
+                  </Button>
+                )}
               </div>
             </div>
           )}
@@ -412,8 +461,7 @@ const Dashboard = () => {
             </div>
           )}
         </div>
-        </div>
-      </>
+      </div>
     </Layout>
   );
 };

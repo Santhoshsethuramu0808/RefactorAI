@@ -1,40 +1,52 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from models import User, Project, CodeReview
-from datetime import datetime
+from bson import ObjectId
+from datetime import datetime, timezone
+
+from utils.mongodb_utils import get_projects_collection, get_code_reviews_collection
 
 projects_bp = Blueprint('projects_bp', __name__)
+
+
+def _project_to_dict(doc):
+    return {
+        'id': str(doc['_id']),
+        'name': doc.get('name', ''),
+        'description': doc.get('description', ''),
+        'review_count': doc.get('review_count', 0),
+        'created_at': doc['created_at'].isoformat() if hasattr(doc.get('created_at'), 'isoformat') else str(doc.get('created_at', '')),
+        'updated_at': doc['updated_at'].isoformat() if hasattr(doc.get('updated_at'), 'isoformat') else str(doc.get('updated_at', ''))
+    }
+
 
 @projects_bp.route('/', methods=['POST'])
 @jwt_required()
 def create_project():
     current_user_id = get_jwt_identity()
+    data = request.get_json() or {}
 
-    data = request.get_json()
+    name = (data.get('name') or '').strip()
+    if not name:
+        return jsonify({'error': 'name is required'}), 400
 
-    required_fields = ['name']
-    for field in required_fields:
-        if field not in data:
-            return jsonify({'error': f'{field} is required'}), 400
+    now = datetime.now(timezone.utc)
+    doc = {
+        'user_id': ObjectId(current_user_id),
+        'name': name,
+        'description': data.get('description', ''),
+        'review_count': 0,
+        'created_at': now,
+        'updated_at': now
+    }
 
-    project = Project(
-        name=data['name'].strip(),
-        description=data.get('description', ''),
-        user_id=current_user_id
-    )
-
-    project.save()
+    inserted_id = get_projects_collection().insert_one(doc).inserted_id
+    project = get_projects_collection().find_one({'_id': inserted_id})
 
     return jsonify({
         'message': 'Project created successfully',
-        'project': {
-            'id': project.id,
-            'name': project.name,
-            'description': project.description,
-            'created_at': project.created_at.isoformat() if hasattr(project.created_at, 'isoformat') else str(project.created_at),
-            'updated_at': project.updated_at.isoformat() if hasattr(project.updated_at, 'isoformat') else str(project.updated_at)
-        }
+        'project': _project_to_dict(project)
     }), 201
+
 
 @projects_bp.route('/', methods=['GET'])
 @jwt_required()
@@ -43,188 +55,187 @@ def get_projects():
 
     page = request.args.get('page', 1, type=int)
     per_page = request.args.get('per_page', 10, type=int)
+    skip = (page - 1) * per_page
 
-    # For MongoDB-based models, we can't use paginate directly with SQLAlchemy
-    # Instead, we'll fetch the projects and handle pagination ourselves
-    all_projects = Project.query().filter_by(user_id=current_user_id)
-    all_projects_list = all_projects.items if hasattr(all_projects, 'items') else []
-    if not hasattr(all_projects, 'items'):  # Direct list from MongoDB
-        all_projects_list = all_projects
+    query = {'user_id': ObjectId(current_user_id)}
+    total = get_projects_collection().count_documents(query)
 
-    # Sort projects by created_at descending
-    all_projects_list.sort(key=lambda p: p.created_at, reverse=True)
+    cursor = (
+        get_projects_collection()
+        .find(query)
+        .sort('created_at', -1)
+        .skip(skip)
+        .limit(per_page)
+    )
 
-    total = len(all_projects_list)
-
-    # Apply manual pagination
-    start_idx = (page - 1) * per_page
-    end_idx = start_idx + per_page
-    paginated_projects = all_projects_list[start_idx:end_idx]
+    projects = []
+    for doc in cursor:
+        project_dict = _project_to_dict(doc)
+        # Live review_count from code_reviews collection
+        project_dict['review_count'] = get_code_reviews_collection().count_documents({
+            'project_id': doc['_id'],
+            'is_deleted': {'$ne': True}
+        })
+        projects.append(project_dict)
 
     return jsonify({
-        'projects': [{
-            'id': project.id,
-            'name': project.name,
-            'description': project.description,
-            'created_at': project.created_at.isoformat() if hasattr(project.created_at, 'isoformat') else str(project.created_at),
-            'updated_at': project.updated_at.isoformat() if hasattr(project.updated_at, 'isoformat') else str(project.updated_at)
-        } for project in paginated_projects],
+        'projects': projects,
         'total': total,
-        'pages': (total + per_page - 1) // per_page,  # Calculate total pages
+        'pages': (total + per_page - 1) // per_page,
         'current_page': page
     }), 200
+
 
 @projects_bp.route('/<project_id>', methods=['GET'])
 @jwt_required()
 def get_project(project_id):
     current_user_id = get_jwt_identity()
 
-    # For MongoDB-based model, we need to use the query differently
-    all_projects = Project.query().filter_by(user_id=current_user_id)
-    project = None
-    all_projects_list = all_projects.items if hasattr(all_projects, 'items') else []
-    if not hasattr(all_projects, 'items'):  # Direct list from MongoDB
-        all_projects_list = all_projects
+    try:
+        oid = ObjectId(project_id)
+    except Exception:
+        return jsonify({'error': 'Invalid project ID'}), 400
 
-    for p in all_projects_list:
-        if str(p.id) == str(project_id):
-            project = p
-            break
+    project = get_projects_collection().find_one({
+        '_id': oid,
+        'user_id': ObjectId(current_user_id)
+    })
 
     if not project:
         return jsonify({'error': 'Project not found'}), 404
 
-    return jsonify({
-        'id': project.id,
-        'name': project.name,
-        'description': project.description,
-        'created_at': project.created_at.isoformat() if hasattr(project.created_at, 'isoformat') else str(project.created_at),
-        'updated_at': project.updated_at.isoformat() if project.updated_at and hasattr(project.updated_at, 'isoformat') else str(project.updated_at) if project.updated_at else None
-    }), 200
+    project_dict = _project_to_dict(project)
+    project_dict['review_count'] = get_code_reviews_collection().count_documents({
+        'project_id': oid,
+        'is_deleted': {'$ne': True}
+    })
+
+    return jsonify(project_dict), 200
+
 
 @projects_bp.route('/<project_id>', methods=['PUT'])
 @jwt_required()
 def update_project(project_id):
     current_user_id = get_jwt_identity()
 
-    # For MongoDB-based model, we need to use the query differently
-    all_projects = Project.query().filter_by(user_id=current_user_id)
-    project = None
-    all_projects_list = all_projects.items if hasattr(all_projects, 'items') else []
-    if not hasattr(all_projects, 'items'):  # Direct list from MongoDB
-        all_projects_list = all_projects
+    try:
+        oid = ObjectId(project_id)
+    except Exception:
+        return jsonify({'error': 'Invalid project ID'}), 400
 
-    for p in all_projects_list:
-        if str(p.id) == str(project_id):
-            project = p
-            break
+    project = get_projects_collection().find_one({
+        '_id': oid,
+        'user_id': ObjectId(current_user_id)
+    })
 
     if not project:
         return jsonify({'error': 'Project not found'}), 404
 
-    data = request.get_json()
+    data = request.get_json() or {}
+    update_fields = {'updated_at': datetime.now(timezone.utc)}
 
     if 'name' in data:
-        project.name = data['name'].strip()
-    if 'description' in data:
-        project.description = data['description']
+        name = (data['name'] or '').strip()
+        if not name:
+            return jsonify({'error': 'name cannot be empty'}), 400
+        update_fields['name'] = name
 
-    project.updated_at = datetime.utcnow()
-    project.save()  # Save to MongoDB
+    if 'description' in data:
+        update_fields['description'] = data['description']
+
+    get_projects_collection().update_one({'_id': oid}, {'$set': update_fields})
+    updated = get_projects_collection().find_one({'_id': oid})
 
     return jsonify({
         'message': 'Project updated successfully',
-        'project': {
-            'id': project.id,
-            'name': project.name,
-            'description': project.description,
-            'updated_at': project.updated_at.isoformat() if hasattr(project.updated_at, 'isoformat') else str(project.updated_at)
-        }
+        'project': _project_to_dict(updated)
     }), 200
+
 
 @projects_bp.route('/<project_id>', methods=['DELETE'])
 @jwt_required()
 def delete_project(project_id):
     current_user_id = get_jwt_identity()
 
-    # For MongoDB-based model, we need to use the query differently
-    all_projects = Project.query().filter_by(user_id=current_user_id)
-    project = None
-    all_projects_list = all_projects.items if hasattr(all_projects, 'items') else []
-    if not hasattr(all_projects, 'items'):  # Direct list from MongoDB
-        all_projects_list = all_projects
+    try:
+        oid = ObjectId(project_id)
+    except Exception:
+        return jsonify({'error': 'Invalid project ID'}), 400
 
-    for p in all_projects_list:
-        if str(p.id) == str(project_id):
-            project = p
-            break
+    project = get_projects_collection().find_one({
+        '_id': oid,
+        'user_id': ObjectId(current_user_id)
+    })
 
     if not project:
         return jsonify({'error': 'Project not found'}), 404
 
-    # Note: We're not deleting associated reviews here because that logic needs to be implemented
-    # in the MongoDB model layer - the CodeReview model doesn't currently have a delete method
+    # Cascading soft-delete all reviews in this project
+    get_code_reviews_collection().update_many(
+        {'project_id': oid},
+        {'$set': {'is_deleted': True}}
+    )
 
-    # Delete the project in MongoDB
-    from mongodb_models import Project as MongoProject
-    result = MongoProject.delete(project.id)
+    # Hard-delete the project document
+    get_projects_collection().delete_one({'_id': oid})
 
-    if result:
-        return jsonify({'message': 'Project deleted successfully'}), 200
-    else:
-        return jsonify({'error': 'Failed to delete project'}), 500
+    return jsonify({'message': 'Project deleted successfully'}), 200
+
 
 @projects_bp.route('/<project_id>/reviews', methods=['GET'])
 @jwt_required()
 def get_project_reviews(project_id):
     current_user_id = get_jwt_identity()
 
-    # For MongoDB-based model, we need to use the query differently
-    all_projects = Project.query().filter_by(user_id=current_user_id)
-    project = None
-    all_projects_list = all_projects.items if hasattr(all_projects, 'items') else []
-    if not hasattr(all_projects, 'items'):  # Direct list from MongoDB
-        all_projects_list = all_projects
+    try:
+        oid = ObjectId(project_id)
+    except Exception:
+        return jsonify({'error': 'Invalid project ID'}), 400
 
-    for p in all_projects_list:
-        if str(p.id) == str(project_id):
-            project = p
-            break
+    # Verify project ownership
+    project = get_projects_collection().find_one({
+        '_id': oid,
+        'user_id': ObjectId(current_user_id)
+    })
 
     if not project:
         return jsonify({'error': 'Project not found'}), 404
 
     page = request.args.get('page', 1, type=int)
     per_page = request.args.get('per_page', 10, type=int)
+    skip = (page - 1) * per_page
 
-    # For MongoDB-based models, we can't use paginate directly with SQLAlchemy
-    # Instead, we'll fetch the reviews and handle pagination ourselves
-    all_reviews = CodeReview.query().filter_by(project_id=project_id)
-    all_reviews_list = all_reviews.items if hasattr(all_reviews, 'items') else []
-    if not hasattr(all_reviews, 'items'):  # Direct list from MongoDB
-        all_reviews_list = all_reviews
+    query = {
+        'project_id': oid,
+        'is_deleted': {'$ne': True}
+    }
+    total = get_code_reviews_collection().count_documents(query)
 
-    # Sort reviews by created_at descending
-    all_reviews_list.sort(key=lambda r: r.created_at, reverse=True)
+    cursor = (
+        get_code_reviews_collection()
+        .find(query)
+        .sort('created_at', -1)
+        .skip(skip)
+        .limit(per_page)
+    )
 
-    total = len(all_reviews_list)
-
-    # Apply manual pagination
-    start_idx = (page - 1) * per_page
-    end_idx = start_idx + per_page
-    paginated_reviews = all_reviews_list[start_idx:end_idx]
+    reviews = []
+    for doc in cursor:
+        scorecard = doc.get('scorecard') or {}
+        reviews.append({
+            'id': str(doc['_id']),
+            'filename': doc.get('filename', ''),
+            'language': doc.get('language', ''),
+            'review_type': doc.get('review_type', ''),
+            'status': doc.get('status', ''),
+            'overall_score': scorecard.get('overall_score', 0),
+            'created_at': doc['created_at'].isoformat() if hasattr(doc.get('created_at'), 'isoformat') else str(doc.get('created_at', '')),
+            'completed_at': doc['completed_at'].isoformat() if doc.get('completed_at') and hasattr(doc.get('completed_at'), 'isoformat') else None
+        })
 
     return jsonify({
-        'reviews': [{
-            'id': review.id,
-            'filename': review.filename,
-            'language': review.language,
-            'review_type': review.review_type,
-            'status': review.status,
-            'created_at': review.created_at.isoformat() if hasattr(review.created_at, 'isoformat') else str(review.created_at),
-            'completed_at': review.completed_at.isoformat() if review.completed_at and hasattr(review.completed_at, 'isoformat') else str(review.completed_at) if review.completed_at else None
-        } for review in paginated_reviews],
+        'reviews': reviews,
         'total': total,
-        'pages': (total + per_page - 1) // per_page,  # Calculate total pages
+        'pages': (total + per_page - 1) // per_page,
         'current_page': page
     }), 200

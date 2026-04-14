@@ -5,7 +5,12 @@ Handles user authentication, registration, and profile management
 
 from typing import Dict, Any, List, Optional
 import re
+import os
 from werkzeug.security import generate_password_hash, check_password_hash
+from dotenv import load_dotenv
+
+# Load environment variables to ensure RBAC config is available
+load_dotenv(override=True)
 
 from services.base_service import BaseService
 from repositories.user_repository import UserRepository
@@ -23,6 +28,16 @@ from exceptions.validation_exceptions import (
 )
 from utils.mongodb_utils import get_current_ist_time
 
+# =============================================================================
+# RBAC Configuration
+# =============================================================================
+ADMIN_EMAIL = os.getenv('ADMIN_EMAIL', '').lower().strip()
+DEVELOPER_EMAILS = {
+    e.strip().lower()
+    for e in os.getenv('DEVELOPER_EMAILS', '').split(',')
+    if e.strip()
+}
+
 
 class AuthService(BaseService):
     """Service for authentication and user management operations"""
@@ -35,6 +50,27 @@ class AuthService(BaseService):
         self.name_min_length = 2
         self.name_max_length = 50
         self.email_max_length = 255
+
+    def _sanitize_input(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Sanitize input data - override to keep password for hashing
+
+        Args:
+            data: Input data to sanitize
+
+        Returns:
+            Sanitized data with password preserved
+        """
+        sanitized_data = data.copy()
+
+        # Remove sensitive fields except password (we need it for hashing)
+        sensitive_fields = ['token', 'secret', 'key']
+        for field in sensitive_fields:
+            if field in sanitized_data:
+                del sanitized_data[field]
+
+        # Keep password - it will be hashed before storage
+        return sanitized_data
 
     def _validate_data_format(self, data: Dict[str, Any]) -> None:
         """Validate user data format"""
@@ -52,8 +88,8 @@ class AuthService(BaseService):
         if 'last_name' in data:
             self._validate_name(data['last_name'], 'Last name')
 
-        if 'role' in data and data['role'] not in ['user', 'admin']:
-            raise ValidationError("Role must be either 'user' or 'admin'")
+        if 'role' in data and data['role'] not in ['user', 'developer', 'admin']:
+            raise ValidationError("Role must be either 'user', 'developer', or 'admin'")
 
     def _validate_email(self, email: str) -> None:
         """Validate email format"""
@@ -133,7 +169,15 @@ class AuthService(BaseService):
         sanitized_data['email'] = sanitized_data['email'].lower().strip()
         sanitized_data['first_name'] = sanitized_data['first_name'].strip()
         sanitized_data['last_name'] = sanitized_data['last_name'].strip()
-        sanitized_data['role'] = 'user'  # Force role to 'user' for self-registration
+
+        # Auto-assign role based on email (RBAC)
+        email = sanitized_data['email']
+        if email == ADMIN_EMAIL:
+            sanitized_data['role'] = 'admin'
+        elif email in DEVELOPER_EMAILS:
+            sanitized_data['role'] = 'developer'
+        else:
+            sanitized_data['role'] = 'user'  # Default role for self-registration
 
         # Check if user already exists
         existing_user = self.repository.find_by_email(sanitized_data['email'])
@@ -141,7 +185,9 @@ class AuthService(BaseService):
             raise ConflictError("User with this email already exists")
 
         # Hash password
-        sanitized_data['password'] = generate_password_hash(sanitized_data['password'])
+        sanitized_data['password_hash'] = generate_password_hash(sanitized_data['password'])
+        # Remove plain password from data
+        sanitized_data.pop('password', None)
 
         try:
             user_id = self.repository.create(sanitized_data)
@@ -258,7 +304,8 @@ class AuthService(BaseService):
             user = self.get_by_email(email)
 
             # Check password
-            if not check_password_hash(user['password'], password):
+            stored_password = user.get('password_hash') or user.get('password')
+            if not stored_password or not check_password_hash(stored_password, password):
                 raise AuthenticationError("Invalid email or password")
 
             # Update last login
@@ -295,7 +342,8 @@ class AuthService(BaseService):
         self._check_authorization(user['id'], "change_password", entity_id)
 
         # Validate current password
-        if not check_password_hash(user['password'], current_password):
+        stored_password = user.get('password_hash') or user.get('password')
+        if not stored_password or not check_password_hash(stored_password, current_password):
             raise AuthenticationError("Current password is incorrect")
 
         # Validate new password
@@ -304,7 +352,7 @@ class AuthService(BaseService):
         try:
             # Hash new password
             hashed_password = generate_password_hash(new_password)
-            updated = self.repository.update(entity_id, {'password': hashed_password})
+            updated = self.repository.update(entity_id, {'password_hash': hashed_password})
 
             if not updated:
                 raise NotFoundError("User not found or password change failed")

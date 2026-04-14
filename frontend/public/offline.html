@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>You're Offline - ReFactorAI</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .container {
+      background: white;
+      border-radius: 16px;
+      padding: 48px;
+      max-width: 480px;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    }
+
+    .icon-container {
+      width: 120px;
+      height: 120px;
+      margin: 0 auto 32px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(102, 126, 234, 0.4);
+      }
+      50% {
+        transform: scale(1.05);
+        box-shadow: 0 0 0 20px rgba(102, 126, 234, 0);
+      }
+    }
+
+    .icon {
+      width: 60px;
+      height: 60px;
+      fill: white;
+    }
+
+    h1 {
+      color: #1a202c;
+      font-size: 28px;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+
+    p {
+      color: #718096;
+      font-size: 16px;
+      line-height: 1.6;
+      margin-bottom: 32px;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      background: #fef3c7;
+      color: #92400e;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      margin-bottom: 24px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      background: #f59e0b;
+      border-radius: 50%;
+      animation: blink 1.5s ease-in-out infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .btn {
+      padding: 14px 24px;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: none;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+    }
+
+    .btn-secondary {
+      background: #f7fafc;
+      color: #4a5568;
+      border: 1px solid #e2e8f0;
+    }
+
+    .btn-secondary:hover {
+      background: #edf2f7;
+    }
+
+    .cached-items {
+      margin-top: 32px;
+      padding-top: 32px;
+      border-top: 1px solid #e2e8f0;
+      text-align: left;
+    }
+
+    .cached-items h3 {
+      color: #2d3748;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 16px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .item-list {
+      list-style: none;
+    }
+
+    .item-list li {
+      padding: 12px;
+      border-radius: 8px;
+      background: #f7fafc;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .item-list li:hover {
+      background: #edf2f7;
+    }
+
+    .item-list li .icon {
+      width: 20px;
+      height: 20px;
+      fill: #718096;
+    }
+
+    .item-list li span {
+      color: #4a5568;
+      font-size: 14px;
+    }
+
+    @media (max-width: 480px) {
+      .container {
+        padding: 32px 24px;
+      }
+
+      h1 {
+        font-size: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="icon-container">
+      <svg class="icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
+      </svg>
+    </div>
+
+    <h1>You're Offline</h1>
+
+    <div class="status">
+      <span class="status-dot"></span>
+      Checking for connection...
+    </div>
+
+    <p>
+      It looks like you've lost your internet connection. Don't worry, you can still access some features while offline.
+    </p>
+
+    <div class="actions">
+      <button class="btn btn-primary" onclick="window.location.reload()">
+        Try Reconnecting
+      </button>
+      <button class="btn btn-secondary" onclick="viewCachedContent()">
+        View Cached Content
+      </button>
+    </div>
+
+    <div class="cached-items" id="cachedItems" style="display: none;">
+      <h3>Available Offline</h3>
+      <ul class="item-list">
+        <li onclick="navigateTo('/')">
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+          </svg>
+          <span>Dashboard</span>
+        </li>
+        <li onclick="navigateTo('/history')">
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9z"/>
+          </svg>
+          <span>Review History</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    // Check online status
+    function updateOnlineStatus() {
+      const statusEl = document.querySelector('.status');
+
+      if (navigator.onLine) {
+        statusEl.innerHTML = '<span class="status-dot" style="background: #10b981; animation: none;"></span> You\'re back online!';
+        statusEl.style.background = '#d1fae5';
+        statusEl.style.color = '#065f46';
+
+        // Redirect after 2 seconds
+        setTimeout(() => {
+          window.location.href = '/';
+        }, 2000);
+      } else {
+        statusEl.innerHTML = '<span class="status-dot"></span> Checking for connection...';
+        statusEl.style.background = '#fef3c7';
+        statusEl.style.color = '#92400e';
+      }
+    }
+
+    // Listen for online/offline events
+    window.addEventListener('online', updateOnlineStatus);
+    window.addEventListener('offline', updateOnlineStatus);
+
+    // Initial check
+    updateOnlineStatus();
+
+    // Navigate to page
+    function navigateTo(path) {
+      if (navigator.onLine) {
+        window.location.href = path;
+      } else {
+        // Try to navigate even when offline (service worker will handle)
+        window.location.href = path;
+      }
+    }
+
+    // View cached content
+    async function viewCachedContent() {
+      const cachedItemsEl = document.getElementById('cachedItems');
+
+      try {
+        // Check if we have cached content
+        const cache = await caches.open('refactorai-v1.0.0');
+        const keys = await cache.keys();
+
+        if (keys.length > 0) {
+          cachedItemsEl.style.display = 'block';
+        }
+      } catch (error) {
+        console.error('Error checking cache:', error);
+      }
+    }
+
+    // Check for cached content on load
+    window.addEventListener('load', () => {
+      if ('caches' in window) {
+        caches.open('refactorai-v1.0.0').then(cache => {
+          cache.keys().then(keys => {
+            if (keys.length > 0) {
+              document.getElementById('cachedItems').style.display = 'block';
+            }
+          });
+        }).catch(() => {
+          // Cache not available
+        });
+      }
+    });
+  </script>
+</body>
+</html>

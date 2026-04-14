@@ -7,3 +7,4 @@ export { default as SkeletonCard } from './SkeletonCard';
 export { default as SkeletonList } from './SkeletonList';
 export { default as LoadingButton } from './LoadingButton';
 export { default as LoadingOverlay } from './LoadingOverlay';
+export { default as PageLoadingSkeleton } from './PageLoadingSkeleton';

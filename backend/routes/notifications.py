@@ -4,6 +4,7 @@ Notification routes for handling user notifications
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from utils.notifications import get_user_notifications, mark_notification_as_read, mark_all_notifications_as_read
+from utils.mongodb_utils import get_notifications_collection
 from bson import ObjectId
 
 notifications_bp = Blueprint('notifications_bp', __name__)
@@ -54,8 +55,7 @@ def mark_notification_read(notification_id):
         notification_obj_id = ObjectId(notification_id)
         
         # Verify that the notification belongs to the current user
-        from utils.mongodb_utils import notifications_collection
-        notification = notifications_collection.find_one({
+        notification = get_notifications_collection().find_one({
             '_id': notification_obj_id,
             'user_id': ObjectId(current_user_id)
         })

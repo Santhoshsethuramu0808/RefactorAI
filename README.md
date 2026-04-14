@@ -1,251 +1,449 @@
-# AI Code Reviewer
+# ReFactorAI — AI-Powered Code Review Platform
 
-A comprehensive AI-powered code review application that provides automated code analysis, bug detection, security scanning, and improvement suggestions for multiple programming languages.
+ReFactorAI is a full-stack web application that uses AI (Groq / LLaMA 3.3) to automatically review code for quality, security, performance, and bugs. It supports team collaboration, GitHub PR integration, subscription tiers, and real-time streaming review results.
 
-## Features
+---
 
-### For Users
-- **Multi-language Support**: Python, Java, C/C++, JavaScript, PHP, HTML/CSS, SQL
-- **Review Types**: Quick Review, Deep Review, Security Review, Performance Review, Bug Fix Review
-- **AI-Powered Analysis**: Automated code review with detailed suggestions using Groq AI
-- **Code Editor**: Integrated Monaco Editor with syntax highlighting
-- **File Upload**: Support for uploading code files
-- **Review Reports**: Downloadable PDF reports
-- **Version History**: Track code changes and review history
-- **Personalized Suggestions**: AI learns from user patterns
-- **Usage Insights**: Statistics on reviews and languages used
-- **AI Chat Assistant**: Interactive AI assistant for debugging and explanations
+## Table of Contents
 
-### For Admins
-- **User Management**: Add, edit, deactivate, delete users
-- **Analytics Dashboard**: System-wide statistics and trends
-- **Activity Monitoring**: Track user actions and login history
-- **Report Generation**: Generate reports for users or system-wide
-- **System Configuration**: Manage AI settings and allowed languages
+1. [Tech Stack](#tech-stack)
+2. [Prerequisites](#prerequisites)
+3. [Project Structure](#project-structure)
+4. [Environment Setup](#environment-setup)
+5. [Running Locally](#running-locally)
+6. [First-Time Setup](#first-time-setup)
+7. [Feature Guide](#feature-guide)
+   - [Authentication](#authentication)
+   - [Code Review](#code-review)
+   - [Review History](#review-history)
+   - [AI Assistant & Generator](#ai-assistant--generator)
+   - [GitHub Integration](#github-integration)
+   - [Subscription & Billing](#subscription--billing)
+   - [Support Tickets](#support-tickets)
+   - [Admin Panel](#admin-panel)
+8. [Role System](#role-system)
+9. [API Overview](#api-overview)
+10. [Environment Variables Reference](#environment-variables-reference)
+11. [Deployment](#deployment)
+12. [Troubleshooting](#troubleshooting)
+
+---
 
 ## Tech Stack
 
-### Backend
-- **Python Flask** REST API
-- **MongoDB** for database
-- **JWT** for authentication
-- **Groq AI** for code review and chat
-- **ReportLab** for PDF generation
-- **Werkzeug** for file uploads
+| Layer     | Technology                                                  |
+|-----------|-------------------------------------------------------------|
+| Frontend  | React 18, React Router 7, React Bootstrap 5, Monaco Editor  |
+| Backend   | Flask 3.0, Flask-JWT-Extended, Flask-Limiter                |
+| Database  | MongoDB Atlas (primary), Redis (optional cache)             |
+| AI        | Groq API — `llama-3.3-70b-versatile`                        |
+| Auth      | JWT (access + refresh tokens), Google OAuth, GitHub OAuth   |
+| PDF       | ReportLab                                                   |
+| Email     | SMTP (Gmail app password)                                   |
+| Hosting   | Vercel (frontend) + any WSGI host (backend)                 |
 
-### Frontend
-- **React.js** with React Router
-- **Monaco Editor** for code editing
-- **Bootstrap** for UI components
-- **Axios** for API calls
+---
 
-## Installation & Setup
+## Prerequisites
 
-### Prerequisites
-- Python 3.8 or higher
-- MongoDB (recommended) or local fallback (for easy testing)
-- Groq API Key (from https://console.groq.com/) - optional for basic functionality
-- WhatsApp Business Account (optional, for WhatsApp notifications)
+- **Python 3.11+**
+- **Node.js 18+** and npm
+- **MongoDB Atlas** account (free tier works)
+- **Groq API key** — free at [console.groq.com](https://console.groq.com)
+- **Redis** (optional — for distributed rate limiting and caching)
 
-### Backend Setup
-
-1. Navigate to the backend directory:
-   ```bash
-   cd backend
-   ```
-
-2. Create a virtual environment:
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
-
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Database Setup Options:**
-
-   **Option A: MongoDB (Recommended for production)**
-   - Set up a MongoDB Atlas account or run a local MongoDB instance
-   - Update the MONGODB_URI in the .env file
-
-   **Option B: Local fallback (Easier for development/testing)**
-   - No setup required! The app will automatically use a local MongoDB connection if no MONGODB_URI is provided
-   - Just skip this step and proceed to environment configuration
-
-5. Create a `.env` file in the backend directory:
-   ```env
-   SECRET_KEY=your-secret-key-here
-   JWT_SECRET_KEY=jwt-secret-key-here
-   MONGODB_URI=mongodb://localhost:27017/
-   MONGODB_DB_NAME=ai_code_reviewer
-   GROQ_API_KEY=your-groq-api-key-here
-   PORT=5000
-   ```
-
-6. Test database connection (optional):
-   ```bash
-   python test_mongodb_connection.py
-   ```
-
-7. Initialize the database:
-   ```bash
-   python init_db.py
-   ```
-
-7. Start the backend server:
-   ```bash
-   python app.py
-   ```
-
-### Frontend Setup
-
-1. Navigate to the frontend directory:
-   ```bash
-   cd frontend
-   ```
-
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Start the development server:
-   ```bash
-   npm start
-   ```
-
-The application will be available at `http://localhost:3000`
-
-## Default Admin Account
-
-After running `python init_db.py`, you can login with:
-- **Email**: admin@example.com
-- **Password**: password123
-
-## WhatsApp Integration Setup (Optional)
-
-The admin panel uses WhatsApp's click-to-chat feature to send reports to developers. This opens WhatsApp with pre-filled messages without requiring server-side API configuration.
-
-When you click "Report to Devs" in the admin panel, it will open WhatsApp with a pre-filled message to these default numbers:
-- +91 84897 35823
-- +91 78100 20211
-- +91 86676 64878
-- +91 90426 43515
-
-To change these numbers, update the `developerNumbers` array in the frontend components:
-- `frontend/src/components/AdminDashboard.js`
-- `frontend/src/components/AdminTickets.js`
-
-For detailed information, see [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md).
-
-## Usage
-
-### For Users
-1. **Register/Login**: Create an account or login with existing credentials
-2. **Submit Code**: Use the code editor to write/paste code or upload files
-3. **AI Review**: Select review type and get comprehensive analysis
-4. **View Results**: See suggestions, improved code, and test cases
-5. **Chat with AI**: Get help with debugging and programming questions
-6. **Download Reports**: Get PDF reports of your reviews
-
-### For Admins
-1. **Dashboard**: Monitor system statistics and recent activity
-2. **User Management**: Manage user accounts and permissions
-3. **Analytics**: View detailed usage statistics and reports
-4. **System Settings**: Configure AI models and review parameters
-
-## Usage
-
-### First Time Setup
-1. Register as a new user or login with existing credentials
-2. If registering as admin, set role to 'admin' during registration
-
-### For Users
-1. **Submit Code**: Use the code editor to write/paste code or upload a file
-2. **Select Review Type**: Choose from Quick, Deep, Security, Performance, or Bug Fix review
-3. **AI Review**: The system will analyze your code and provide suggestions
-4. **View Results**: See side-by-side comparison, scorecard, and test cases
-5. **Download Reports**: Get PDF reports of the review results
-
-### For Admins
-1. **Dashboard**: View system analytics and recent activity
-2. **User Management**: Add, edit, or deactivate user accounts
-3. **Analytics**: Monitor usage trends and generate reports
-
-## API Endpoints
-
-### Authentication
-- `POST /api/auth/register` - Register new user
-- `POST /api/auth/login` - User login
-- `GET /api/auth/profile` - Get user profile
-- `PUT /api/auth/profile` - Update user profile
-
-### Code Reviews
-- `POST /api/reviews/submit` - Submit code for review
-- `GET /api/reviews/submissions` - Get user's submissions
-- `GET /api/reviews/submission/:id` - Get specific submission and review
-- `POST /api/reviews/review/:id` - Trigger AI review
-- `GET /api/reviews/report/:id` - Download review report
-
-### Admin
-- `GET /api/admin/users` - Get all users
-- `PUT /api/admin/users/:id` - Update user
-- `DELETE /api/admin/users/:id` - Delete user
-- `GET /api/admin/analytics` - Get system analytics
-- `GET /api/admin/reports/users/:id` - Get user report
+---
 
 ## Project Structure
 
 ```
-ai-code-reviewer/
-├── backend/
-│   ├── models.py        # SQLAlchemy database models
-│   ├── routes/          # Flask API routes
-│   ├── utils/           # AI and utility functions
-│   ├── uploads/         # Uploaded files
-│   ├── app.py           # Main Flask application
-│   ├── init_db.py       # Database initialization
-│   ├── test_db.py       # Database testing script
-│   ├── requirements.txt # Python dependencies
-│   └── .env            # Environment configuration
-├── frontend/
+code_reviewer/
+├── backend/                  # Flask API server
+│   ├── app.py                # Application entry point
+│   ├── routes/               # API route blueprints
+│   │   ├── auth.py           # Login, register, password reset
+│   │   ├── reviews.py        # Code submission & review
+│   │   ├── admin.py          # Admin-only endpoints
+│   │   ├── github.py         # GitHub PR integration & webhooks
+│   │   ├── subscription.py   # Plans, quotas, mock checkout
+│   │   ├── oauth.py          # Google & GitHub OAuth
+│   │   ├── tickets.py        # Support ticket system
+│   │   ├── ai_generator.py   # AI code generation
+│   │   └── ...
+│   ├── services/             # Business logic layer
+│   ├── middleware/           # Auth, CSRF, RBAC, rate limiting
+│   ├── utils/                # MongoDB helpers, email, AI review
+│   ├── config/               # Configuration classes
+│   └── requirements.txt
+├── frontend/                 # React SPA
 │   ├── src/
-│   │   ├── components/  # React components
-│   │   ├── contexts/    # React contexts
-│   │   ├── services/    # API services
-│   │   ├── utils/       # Utility functions
-│   │   └── styles/      # CSS styles
-│   ├── public/          # Static files
+│   │   ├── components/       # All page components
+│   │   ├── contexts/         # Auth & Theme context providers
+│   │   ├── services/api.js   # Axios API client
+│   │   └── styles/           # Design system CSS
 │   └── package.json
-├── database/            # Database schemas/scripts
+├── .env                      # Environment variables (never commit)
 └── README.md
 ```
 
-## Security Features
+---
 
-- JWT-based authentication
-- Password hashing with bcrypt
-- Input validation and sanitization
-- File upload restrictions
-- Rate limiting (can be added)
-- CORS configuration
-- Helmet for security headers
+## Environment Setup
 
-## Contributing
+### 1. Clone and enter the project
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly
-5. Submit a pull request
+```bash
+git clone <your-repo-url>
+cd code_reviewer
+```
 
-## License
+### 2. Copy and fill in the environment file
 
-This project is licensed under the MIT License.
+The `.env` file lives at the **root** of the project (not inside `backend/`).
 
-## Support
+```bash
+cp .env.example .env
+```
 
-For support or questions, please open an issue in the repository.
+Open `.env` and fill in the required values (see [Environment Variables Reference](#environment-variables-reference)).
+
+**Minimum required values to get started:**
+
+```env
+MONGODB_URI=mongodb+srv://<user>:<password>@cluster0.xxxxx.mongodb.net/?appName=Cluster0
+MONGODB_DB_NAME=ai_code_reviewer
+GROQ_API_KEY=gsk_...
+SECRET_KEY=any-long-random-string
+JWT_SECRET_KEY=another-long-random-string
+```
+
+---
+
+## Running Locally
+
+### Backend
+
+```bash
+cd backend
+
+# Create and activate a virtual environment
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Run the development server
+python app.py
+```
+
+The API will be available at `http://localhost:5000`.
+
+### Frontend
+
+Open a **new terminal**:
+
+```bash
+cd frontend
+npm install
+npm start
+```
+
+The React app will open at `http://localhost:3000`.
+
+---
+
+## First-Time Setup
+
+### 1. Create the first admin account
+
+Register normally through the UI at `/register`, then promote the account to admin directly in MongoDB:
+
+```js
+// MongoDB Atlas → Browse Collections → ai_code_reviewer → users
+db.users.updateOne(
+  { email: "your@email.com" },
+  { $set: { role: "admin" } }
+)
+```
+
+### 2. Set up MongoDB indexes (recommended for performance)
+
+```bash
+cd backend
+python setup_indexes.py
+```
+
+### 3. Verify everything is working
+
+- Visit `http://localhost:3000/register` → create an account → login
+- Go to **Code Editor** → paste some code → click **Submit for AI Review**
+- The review results stream back in real time
+
+---
+
+## Feature Guide
+
+### Authentication
+
+| Feature | How to use |
+|---|---|
+| Email / Password | Register at `/register`, login at `/login` |
+| Google OAuth | Click "Continue with Google" on the login page |
+| GitHub OAuth | Click "Continue with GitHub" on the login page |
+| Forgot password | Click "Forgot password?" → enter email → check inbox for reset link |
+| Account lockout | After 5 failed login attempts, account is locked for 15 minutes |
+
+> **OAuth setup**: Register callback URLs in your provider consoles before enabling social login. See [Environment Variables Reference](#environment-variables-reference) for the exact callback URLs.
+
+---
+
+### Code Review
+
+1. Go to **Code Editor** (`/editor`)
+2. Paste your code or upload a file (`.py`, `.js`, `.ts`, `.java`, `.cpp`, `.html`, `.css`, `.sql`)
+3. Select **Language** and **Review Type**:
+
+   | Type | What it checks |
+   |---|---|
+   | Quick | Code quality, readability, naming, basic issues |
+   | Deep | Architecture, patterns, detailed line-by-line analysis |
+   | Security | Vulnerabilities, OWASP Top 10, injection risks |
+   | Performance | Bottlenecks, algorithmic complexity, memory usage |
+   | Bug Fix | Logic errors, edge cases, runtime issues |
+
+4. Click **Submit for AI Review** — results stream back in real time via SSE
+5. The **Results page** shows:
+   - Scorecard (code quality, security, performance, maintainability)
+   - Suggestions with severity levels (critical / high / medium / low)
+   - Detailed explanations and code examples
+   - Predictive analytics
+6. Download a **PDF report** (Pro/Premium plans) or copy a **Share link**
+
+**Free tier daily quotas:**
+
+| Review Type | Free Limit |
+|---|---|
+| Quick | 10 / day |
+| Deep | 5 / day |
+| Security | 3 / day |
+| Performance | 2 / day |
+
+---
+
+### Review History
+
+Go to **Review History** (`/review-history`) to:
+
+- Filter reviews by status: **Reviewed**, **Pending**, **Failed**
+- Sort by date, title, or language
+- **Retry** a failed review at no quota cost
+- **Share** a completed review — copies a public link to clipboard
+- **Re-submit** code from a previous review to the editor
+
+---
+
+### AI Assistant & Generator
+
+| Feature | Location | Description |
+|---|---|---|
+| AI Chat | `/chat` | Ask questions about your code, get explanations |
+| AI Code Generator | `/ai-generator` | Generate code from natural language prompts |
+| UI Code Generator | `/ui-generator` | Generate React / HTML UI components |
+| Color Palette | `/color-palette` | Generate design color palettes with AI |
+
+---
+
+### GitHub Integration
+
+#### Connect your GitHub account
+
+1. Go to **Settings** → connect a GitHub personal access token, or log in with GitHub OAuth
+2. Your repositories will appear in the GitHub section
+
+#### Review a Pull Request manually
+
+```http
+POST /api/github/review-request
+Content-Type: application/json
+Authorization: Bearer <token>
+
+{
+  "owner": "username",
+  "repo": "repository-name",
+  "pr_number": 42,
+  "review_type": "security"
+}
+```
+
+The backend fetches the PR diff (up to 40 KB), runs the AI review, and returns results.
+
+#### Webhook — auto-review on PR open
+
+1. In your GitHub repo → **Settings → Webhooks → Add webhook**
+2. **Payload URL**: `https://your-backend.com/api/github/webhook`
+3. **Content type**: `application/json`
+4. **Secret**: same value as `GITHUB_WEBHOOK_SECRET` in your `.env`
+5. **Events**: select **Pull requests**
+
+Every time a PR is opened or updated, a review runs automatically.
+
+---
+
+### Subscription & Billing
+
+Plans are available at `/subscription`:
+
+| Plan | Price | Monthly Reviews | Features |
+|---|---|---|---|
+| **Free** | $0 | 10 quick/day | Quick reviews |
+| **Pro** | $29/month | 100 | Deep, Security, PDF reports, Priority support |
+| **Premium** | $79/month | 1,000 | All types, API access, Dedicated support |
+
+> **Note**: The checkout is a **demo/mock** — no real payment is processed. Clicking "Pay" upgrades your plan directly in the database for testing purposes.
+
+View current usage, quota, and invoice history in the Subscription page.
+
+---
+
+### Support Tickets
+
+- **Submit a ticket**: `/submit-ticket` or via the "Support Tickets" sidebar link
+- **View your tickets**: `/my-tickets`
+- **Admins** manage all tickets at `/admin/tickets`
+
+---
+
+### Admin Panel
+
+Accessible only to users with `role: admin`. Log in as admin and navigate to `/admin`.
+
+| Section | Description |
+|---|---|
+| Dashboard | System health, active users, review counts |
+| User Management | View all users, edit roles, activate/deactivate accounts |
+| Analytics | Usage statistics, review volume, plan distribution |
+| Ticket Management | Read and respond to support tickets |
+| Live Logs | Real-time server event stream (SSE) |
+| Watchdog | Manually trigger cleanup of stuck/hung reviews |
+
+**To change a user's role**, go to User Management → find the user → change their Role.
+
+---
+
+## Role System
+
+| Role | Access Level |
+|---|---|
+| `user` | Submit reviews, use AI tools, manage own data, subscription |
+| `developer` | Everything above + Bug Reports page, Analytics access |
+| `admin` | Everything above + User Management, Admin Panel, Live Logs |
+
+Role hierarchy is enforced server-side: an `admin` token satisfies all `developer` and `user` requirements automatically.
+
+---
+
+## API Overview
+
+All routes are prefixed with `/api`. Authenticated routes require:
+
+```
+Authorization: Bearer <access_token>
+```
+
+| Prefix | Description |
+|---|---|
+| `/api/auth` | Register, login, token refresh, password reset, CSRF token |
+| `/api/oauth` | Google & GitHub OAuth 2.0 flow |
+| `/api/reviews` | Submit code, get results, retry, share, download report |
+| `/api/admin` | Admin CRUD operations (requires `admin` role) |
+| `/api/github` | Repository browser, PR review, webhooks |
+| `/api/subscription` | Plans, quota check, invoices, mock checkout |
+| `/api/tickets` | Submit and manage support tickets |
+| `/api/notifications` | User notification inbox |
+| `/api/ai-generator` | AI code & text generation |
+| `/api/ui-generator` | AI UI component generation |
+| `/api/projects` | Project management |
+| `/api/bugs` | Bug reports (developer+ role) |
+
+---
+
+## Environment Variables Reference
+
+| Variable | Required | Description |
+|---|---|---|
+| `MONGODB_URI` | **Yes** | MongoDB Atlas connection string |
+| `MONGODB_DB_NAME` | **Yes** | Database name (e.g. `ai_code_reviewer`) |
+| `GROQ_API_KEY` | **Yes** | Groq API key for AI reviews |
+| `SECRET_KEY` | **Yes** | Flask session secret (any long random string) |
+| `JWT_SECRET_KEY` | **Yes** | JWT signing key (any long random string) |
+| `REDIS_URL` | No | Redis connection URL — falls back to in-memory if not set |
+| `GOOGLE_OAUTH_CLIENT_ID` | No | Google Cloud Console OAuth 2.0 client ID |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | No | Google Cloud Console OAuth 2.0 client secret |
+| `GITHUB_OAUTH_CLIENT_ID` | No | GitHub OAuth App client ID |
+| `GITHUB_OAUTH_CLIENT_SECRET` | No | GitHub OAuth App client secret |
+| `GITHUB_WEBHOOK_SECRET` | No | HMAC secret for verifying GitHub webhook payloads |
+| `SMTP_HOST` | No | SMTP server hostname (e.g. `smtp.gmail.com`) |
+| `SMTP_PORT` | No | SMTP port — `587` for TLS |
+| `SMTP_USER` | No | Sending email address |
+| `SMTP_PASSWORD` | No | Gmail app password (16 characters, no spaces) |
+| `FRONTEND_URL` | No | Full URL of the frontend — used in OAuth redirects and emails |
+| `SENTRY_DSN` | No | Sentry DSN for error tracking (leave blank to disable) |
+| `CORS_ORIGINS` | No | Comma-separated allowed origins |
+| `FLASK_ENV` | No | `development` or `production` |
+| `LOG_LEVEL` | No | `DEBUG`, `INFO`, `WARNING`, or `ERROR` |
+
+**OAuth callback URLs to register in provider consoles:**
+
+| Provider | Callback URL |
+|---|---|
+| Google Cloud Console | `http://localhost:5000/api/oauth/callback/google` |
+| GitHub OAuth App | `http://localhost:5000/api/oauth/callback/github` |
+
+For production, replace `http://localhost:5000` with your deployed backend URL.
+
+---
+
+## Deployment
+
+### Frontend → Vercel
+
+1. Push the project to GitHub
+2. Import the repo in [vercel.com](https://vercel.com)
+3. Set the root directory to `frontend`
+4. Add environment variable: `REACT_APP_API_URL=https://your-backend.com/api`
+5. Deploy
+
+### Backend → Gunicorn (any cloud host)
+
+```bash
+cd backend
+gunicorn app:app --workers 4 --bind 0.0.0.0:5000
+```
+
+Set all `.env` variables as environment variables on your hosting platform. The app reads them at startup via `python-dotenv`.
+
+---
+
+## Troubleshooting
+
+**CORS error in the browser console**
+> Add `http://localhost:3000` (and your production frontend URL) to `CORS_ORIGINS` in `.env`.
+
+**401 Unauthorized on every request after login**
+> Ensure `JWT_SECRET_KEY` has not changed between restarts. Check that the frontend's `REACT_APP_API_URL` points to the correct backend port.
+
+**Reviews stuck on "Pending" forever**
+> The AI worker runs in a background thread — check backend terminal output for errors. Admin users can trigger a manual cleanup: **Admin Panel → Watchdog → Run Check**.
+
+**MongoDB connection timeout**
+> Whitelist your IP in MongoDB Atlas → **Network Access → Add IP Address**. For development, allow all IPs: `0.0.0.0/0`.
+
+**OAuth redirects fail or loop**
+> Verify that `FRONTEND_URL` and `OAUTH_REDIRECT_URI` in `.env` match exactly what is registered in Google Cloud Console / GitHub OAuth Apps settings.
+
+**Email not sending**
+> Use a Gmail **App Password** — enable 2-Step Verification first, then generate one at `myaccount.google.com → Security → App Passwords`. Set `SMTP_PASSWORD` to the 16-character app password (remove spaces).
+
+**"Invalid CSRF token" errors on POST requests**
+> This usually means the `csrf_token` cookie expired. The frontend auto-refreshes it — hard-reload the page to get a fresh cookie.

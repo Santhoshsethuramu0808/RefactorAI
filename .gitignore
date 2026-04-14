@@ -122,3 +122,27 @@ debug_*.py
 # Optimized backup files
 **/*.optimized.js.bak
 **/*.backup
+
+# Claude Code memory and session files
+.claude/
+
+# Screenshots and images (root level)
+*.png
+*.jpg
+*.jpeg
+
+# PDF files and invoices
+*.pdf
+invoices/
+
+# Debug / trace / test output files
+backend/final_trace.txt
+backend/trace.txt
+backend/test_out.txt
+backend/nul
+backend/test.ps1
+tmp_check_users.py
+
+# Build artifacts and zips
+stitch/
+stitch.zip

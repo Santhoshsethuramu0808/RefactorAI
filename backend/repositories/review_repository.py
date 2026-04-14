@@ -85,7 +85,10 @@ class ReviewRepository(BaseRepository):
 
             review_doc = self.collection.find_one({
                 '_id': ObjectId(entity_id),
-                'deleted_at': {'$exists': False}
+                '$or': [
+                    {'is_deleted': False},
+                    {'is_deleted': {'$exists': False}}
+                ]
             })
 
             if review_doc:
@@ -103,7 +106,7 @@ class ReviewRepository(BaseRepository):
                       sort: List[tuple] = None) -> List[Dict[str, Any]]:
         """Find reviews by filter"""
         try:
-            query = {'deleted_at': None}
+            query = {'is_deleted': False}  # flow.md v1.3.0 - filter out soft-deleted
             if filter_dict:
                 query.update(filter_dict)
 
@@ -149,13 +152,29 @@ class ReviewRepository(BaseRepository):
             raise RepositoryError(f"Database error while updating review: {str(e)}")
 
     def delete(self, entity_id: str) -> bool:
-        """Delete a review"""
+        """
+        Soft delete a review (flow.md v1.3.0 specification)
+
+        Sets is_deleted=true instead of removing the document.
+        This preserves:
+        - Audit trail
+        - Worker safety (background workers won't error on missing docs)
+        - Compliance requirements
+        - Recovery capability
+        """
         try:
             if not self._validate_id_format(entity_id):
                 return False
 
-            result = self.collection.delete_one({'_id': ObjectId(entity_id)})
-            return result.deleted_count > 0
+            from utils.mongodb_utils import get_current_ist_time
+            result = self.collection.update_one(
+                {'_id': ObjectId(entity_id)},
+                {'$set': {
+                    'is_deleted': True,
+                    'updated_at': get_current_ist_time()
+                }}
+            )
+            return result.modified_count > 0
         except PyMongoError as e:
             raise RepositoryError(f"Database error while deleting review: {str(e)}")
 
@@ -166,7 +185,7 @@ class ReviewRepository(BaseRepository):
             if isinstance(user_id, str):
                 user_id = ObjectId(user_id)
 
-            query = {'user_id': user_id, 'deleted_at': None}
+            query = {'user_id': user_id, 'is_deleted': False}  # flow.md v1.3.0 - filter out soft-deleted
 
             cursor = self.collection.find(query)
 
@@ -208,12 +227,23 @@ class ReviewRepository(BaseRepository):
             raise RepositoryError(f"Database error while updating review status: {str(e)}")
 
     def save_review_result(self, review_id: str, result_data: Dict[str, Any]) -> bool:
-        """Save AI review result"""
+        """
+        Save AI review result with schema validation
+
+        Validates that the review_result conforms to the canonical schema before saving.
+        """
         try:
             if not self._validate_id_format(review_id):
                 return False
 
             review_data = result_data.copy()
+
+            # Validate review_result schema if present
+            if 'review_result' in review_data:
+                from utils.review_schema import validate_review_result
+                is_valid, errors = validate_review_result(review_data['review_result'])
+                if not is_valid:
+                    raise DataValidationError(f"Invalid review_result schema: {', '.join(errors)}")
 
             # Convert nested structures to JSON serializable format
             if 'review_data' in review_data:
@@ -232,13 +262,15 @@ class ReviewRepository(BaseRepository):
             )
 
             return result.modified_count > 0
+        except DataValidationError:
+            raise  # Re-raise validation errors
         except Exception as e:
             raise RepositoryError(f"Failed to save review result: {str(e)}")
 
     def get_review_stats(self, user_id: str = None) -> Dict[str, Any]:
         """Get review statistics"""
         try:
-            query = {'deleted_at': None}
+            query = {'is_deleted': False}  # flow.md v1.3.0 - filter out soft-deleted
 
             if user_id:
                 if isinstance(user_id, str):
@@ -284,7 +316,7 @@ class ReviewRepository(BaseRepository):
     def find_draft_reviews(self, user_id: str = None, limit: int = None, skip: int = None) -> List[Dict[str, Any]]:
         """Find draft reviews"""
         try:
-            query = {'is_draft': True, 'deleted_at': None}
+            query = {'is_draft': True, 'is_deleted': False}  # flow.md v1.3.0 - filter out soft-deleted
 
             if user_id:
                 if isinstance(user_id, str):
@@ -307,7 +339,7 @@ class ReviewRepository(BaseRepository):
     def get_recent_reviews(self, limit: int = 10, user_id: str = None) -> List[Dict[str, Any]]:
         """Get recent reviews"""
         try:
-            query = {'deleted_at': None, 'status': 'completed'}
+            query = {'is_deleted': False, 'status': 'completed'}  # flow.md v1.3.0 - filter out soft-deleted
 
             if user_id:
                 if isinstance(user_id, str):
@@ -343,7 +375,7 @@ class ReviewRepository(BaseRepository):
                      limit: int = None, skip: int = None) -> List[Dict[str, Any]]:
         """Search reviews by title or content"""
         try:
-            query = {'deleted_at': None}
+            query = {'is_deleted': False}  # flow.md v1.3.0 - filter out soft-deleted
 
             if user_id:
                 if isinstance(user_id, str):
@@ -369,7 +401,7 @@ class ReviewRepository(BaseRepository):
     def find_by_project_id(self, project_id: str, limit: int = None, skip: int = None) -> List[Dict[str, Any]]:
         """Find reviews by project ID"""
         try:
-            query = {'project_id': project_id, 'deleted_at': {'$exists': False}}
+            query = {'project_id': project_id, 'is_deleted': False}  # flow.md v1.3.0 - filter out soft-deleted
 
             cursor = self.collection.find(query)
             cursor = cursor.sort([('created_at', -1)])
@@ -399,7 +431,7 @@ class ReviewRepository(BaseRepository):
                 user_id = ObjectId(user_id)
             return self.collection.count_documents({
                 'user_id': user_id,
-                'deleted_at': {'$exists': False}
+                'is_deleted': False  # flow.md v1.3.0 - filter out soft-deleted
             })
         except PyMongoError as e:
             raise RepositoryError(f"Database error while counting reviews by user ID: {str(e)}")
@@ -413,20 +445,20 @@ class ReviewRepository(BaseRepository):
             # Get total reviews
             total_reviews = self.collection.count_documents({
                 'user_id': user_id,
-                'deleted_at': {'$exists': False}
+                'is_deleted': False  # flow.md v1.3.0 - filter out soft-deleted
             })
 
             # Get reviews by status
             successful_reviews = self.collection.count_documents({
                 'user_id': user_id,
                 'status': 'completed',
-                'deleted_at': {'$exists': False}
+                'is_deleted': False  # flow.md v1.3.0 - filter out soft-deleted
             })
 
             failed_reviews = self.collection.count_documents({
                 'user_id': user_id,
                 'status': 'failed',
-                'deleted_at': {'$exists': False}
+                'is_deleted': False  # flow.md v1.3.0 - filter out soft-deleted
             })
 
             # Get reviews by language
@@ -435,7 +467,7 @@ class ReviewRepository(BaseRepository):
                 language_counts[language] = self.collection.count_documents({
                     'user_id': user_id,
                     'language': language,
-                    'deleted_at': {'$exists': False}
+                    'is_deleted': False  # flow.md v1.3.0 - filter out soft-deleted
                 })
 
             # Calculate average review time (simplified)
@@ -455,7 +487,7 @@ class ReviewRepository(BaseRepository):
         """Count all reviews"""
         try:
             return self.collection.count_documents({
-                'deleted_at': {'$exists': False}
+                'is_deleted': False  # flow.md v1.3.0 - filter out soft-deleted
             })
         except PyMongoError as e:
             raise RepositoryError(f"Database error while counting reviews: {str(e)}")
@@ -468,7 +500,7 @@ class ReviewRepository(BaseRepository):
 
             return self.collection.count_documents({
                 'status': status,
-                'deleted_at': {'$exists': False}
+                'is_deleted': False  # flow.md v1.3.0 - filter out soft-deleted
             })
         except PyMongoError as e:
             raise RepositoryError(f"Database error while counting reviews by status: {str(e)}")
@@ -477,7 +509,7 @@ class ReviewRepository(BaseRepository):
         """Get language usage statistics"""
         try:
             pipeline = [
-                {'$match': {'deleted_at': {'$exists': False}}},
+                {'$match': {'is_deleted': False}},  # flow.md v1.3.0 - filter out soft-deleted
                 {'$group': {'_id': '$language', 'count': {'$sum': 1}}},
                 {'$sort': {'count': -1}}
             ]
@@ -492,7 +524,7 @@ class ReviewRepository(BaseRepository):
         """Get review type statistics"""
         try:
             pipeline = [
-                {'$match': {'deleted_at': {'$exists': False}}},
+                {'$match': {'is_deleted': False}},  # flow.md v1.3.0 - filter out soft-deleted
                 {'$group': {'_id': '$review_type', 'count': {'$sum': 1}}},
                 {'$sort': {'count': -1}}
             ]
@@ -510,7 +542,7 @@ class ReviewRepository(BaseRepository):
             from utils.mongodb_utils import get_current_ist_time
 
             pipeline = [
-                {'$match': {'deleted_at': {'$exists': False}}},
+                {'$match': {'is_deleted': False}},  # flow.md v1.3.0 - filter out soft-deleted
                 {
                     '$group': {
                         '_id': {
@@ -558,7 +590,7 @@ class ReviewRepository(BaseRepository):
             for status in self._get_supported_statuses():
                 stats[status] = self.collection.count_documents({
                     'status': status,
-                    'deleted_at': {'$exists': False}
+                    'is_deleted': False  # flow.md v1.3.0 - filter out soft-deleted
                 })
             return stats
         except PyMongoError as e:
@@ -574,7 +606,7 @@ class ReviewRepository(BaseRepository):
 
             return self.collection.count_documents({
                 'created_at': {'$gte': cutoff_date},
-                'deleted_at': {'$exists': False}
+                'is_deleted': False  # flow.md v1.3.0 - filter out soft-deleted
             })
         except PyMongoError as e:
             raise RepositoryError(f"Database error while counting recent reviews: {str(e)}")
@@ -592,3 +624,94 @@ class ReviewRepository(BaseRepository):
             return result.deleted_count
         except PyMongoError as e:
             raise RepositoryError(f"Database error while deleting reviews by user ID: {str(e)}")
+
+    def get_user_reviews_with_stats(self, user_id: str, limit: int = None, skip: int = None) -> Dict[str, Any]:
+        """
+        Get user reviews with stats in single $facet query (Performance Optimization)
+
+        This method combines multiple queries into a single $facet aggregation:
+        - Paginated review data
+        - Total count for pagination
+        - Dashboard statistics (total, completed, languages, avg score)
+
+        Reduces database round-trips from 2 to 1 for submissions endpoint.
+        """
+        try:
+            if isinstance(user_id, str):
+                user_id = ObjectId(user_id)
+
+            pipeline = [
+                {
+                    '$match': {
+                        'user_id': user_id,
+                        'is_deleted': False
+                    }
+                },
+                {
+                    '$facet': {
+                        # Paginated review data
+                        'data': [
+                            {'$sort': {'created_at': -1}},
+                            {'$skip': skip or 0},
+                            {'$limit': limit or 10},
+                            {
+                                '$project': {
+                                    'id': {'$toString': '$_id'},
+                                    'filename': {'$ifNull': ['$filename', '$title']},
+                                    'language': 1,
+                                    'review_type': 1,
+                                    'status': 1,
+                                    'created_at': 1,
+                                    'completed_at': 1,
+                                    'title': 1,
+                                    'isDraft': '$is_draft',
+                                    'scorecard': {'$ifNull': ['$review_result.scorecard', '$scorecard']}
+                                }
+                            }
+                        ],
+                        # Total count for pagination
+                        'total': [
+                            {'$count': 'count'}
+                        ],
+                        # Dashboard statistics
+                        'stats': [
+                            {
+                                '$group': {
+                                    '_id': None,
+                                    'totalReviews': {'$sum': 1},
+                                    'completedReviews': {
+                                        '$sum': {
+                                            '$cond': [
+                                                {'$eq': ['$status', 'completed']},
+                                                1,
+                                                0
+                                            ]
+                                        }
+                                    },
+                                    'languages': {'$addToSet': '$language'},
+                                    'avgScore': {
+                                        '$avg': {
+                                            '$ifNull': [
+                                                '$review_result.scorecard.code_quality',
+                                                '$scorecard.code_quality'
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+
+            results = list(self.collection.aggregate(pipeline))
+            result = results[0] if results else {'data': [], 'total': [{'count': 0}], 'stats': []}
+
+            # Extract results from $facet output
+            return {
+                'submissions': result.get('data', []),
+                'total': result['total'][0]['count'] if result.get('total') else 0,
+                'stats': result['stats'][0] if result.get('stats') else {}
+            }
+        except PyMongoError as e:
+            raise RepositoryError(f"Database error in aggregated query: {str(e)}")

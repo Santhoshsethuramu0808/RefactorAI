@@ -1,20 +1,25 @@
-/* LoadingOverlay Styles */
+/* LoadingOverlay — theme-aware */
 @keyframes overlay-spinner {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes overlay-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes overlay-scale-in {
+  from { transform: scale(0.92); opacity: 0; }
+  to   { transform: scale(1);    opacity: 1; }
 }
 
 .loading-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(255, 255, 255, 0.9);
+  inset: 0;
+  background: color-mix(in srgb, var(--surface, #0b1326) 80%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -22,59 +27,30 @@
   animation: overlay-fade-in 0.2s ease;
 }
 
-.loading-overlay-blur {
-  backdrop-filter: blur(4px);
-}
-
+.loading-overlay-blur  { backdrop-filter: blur(8px); }
 .loading-overlay-opaque {
-  background: rgba(255, 255, 255, 0.98);
+  background: color-mix(in srgb, var(--surface, #0b1326) 96%, transparent);
 }
 
-.loading-overlay.dark {
-  background: rgba(17, 24, 39, 0.95);
-}
-
-.loading-overlay.dark.loading-overlay-opaque {
-  background: rgba(17, 24, 39, 0.98);
-}
-
-@keyframes overlay-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
+/* .dark kept for backwards compat */
+.loading-overlay.dark {}
+.loading-overlay.dark.loading-overlay-opaque {}
 
 .loading-overlay-content {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  padding: 32px;
-  background: #ffffff;
-  border-radius: 12px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+  padding: 32px 40px;
+  background: color-mix(in srgb, var(--surface-container-highest, #2d3449) 90%, transparent);
+  border: 1px solid color-mix(in srgb, var(--outline-variant, #464554) 15%, transparent);
+  border-radius: var(--radius-xl, 1.5rem);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
   max-width: 90%;
-  animation: overlay-scale-in 0.3s ease;
+  animation: overlay-scale-in 0.28s ease;
 }
 
-.loading-overlay.dark .loading-overlay-content {
-  background: #1f2937;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
-}
-
-@keyframes overlay-scale-in {
-  from {
-    transform: scale(0.9);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
+.loading-overlay.dark .loading-overlay-content {}
 
 .loading-spinner {
   display: flex;
@@ -89,15 +65,13 @@
 }
 
 .loading-spinner-track {
-  stroke: #e5e7eb;
+  stroke: color-mix(in srgb, var(--outline-variant, #464554) 40%, transparent);
 }
 
-.loading-overlay.dark .loading-spinner-track {
-  stroke: #374151;
-}
+.loading-overlay.dark .loading-spinner-track {}
 
 .loading-spinner-head {
-  stroke: #3b82f6;
+  stroke: var(--primary, #c0c1ff);
   stroke-dasharray: 90, 150;
   stroke-dashoffset: 0;
   stroke-linecap: round;
@@ -105,43 +79,21 @@
 }
 
 @keyframes overlay-spinner-dash {
-  0% {
-    stroke-dasharray: 1, 150;
-    stroke-dashoffset: 0;
-  }
-  50% {
-    stroke-dasharray: 90, 150;
-    stroke-dashoffset: -35;
-  }
-  100% {
-    stroke-dasharray: 90, 150;
-    stroke-dashoffset: -124;
-  }
+  0%   { stroke-dasharray: 1, 150;  stroke-dashoffset: 0;    }
+  50%  { stroke-dasharray: 90, 150; stroke-dashoffset: -35;  }
+  100% { stroke-dasharray: 90, 150; stroke-dashoffset: -124; }
 }
 
-.loading-spinner-small {
-  width: 32px;
-  height: 32px;
-}
-
-.loading-spinner-medium {
-  width: 48px;
-  height: 48px;
-}
-
-.loading-spinner-large {
-  width: 64px;
-  height: 64px;
-}
+.loading-spinner-small  { width: 32px; height: 32px; }
+.loading-spinner-medium { width: 48px; height: 48px; }
+.loading-spinner-large  { width: 64px; height: 64px; }
 
 .loading-message {
   margin: 0;
-  color: #6b7280;
-  font-size: 14px;
+  color: var(--text-muted, #9aa5cd);
+  font-size: 0.875rem;
   font-weight: 500;
   text-align: center;
 }
 
-.loading-overlay.dark .loading-message {
-  color: #9ca3af;
-}
+.loading-overlay.dark .loading-message {}

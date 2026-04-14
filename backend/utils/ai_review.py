@@ -11,6 +11,116 @@ import json
 import re
 from typing import Dict, List, Any, Optional, Union, Generator
 
+def get_ai_client(provider='groq', api_key=None):
+    """
+    Get an AI client for the specified provider.
+    Falls back to Groq if the requested provider is unavailable.
+    """
+    provider = (provider or 'groq').lower()
+    if provider == 'groq':
+        key = api_key or os.getenv('GROQ_API_KEY')
+        if not key or key == 'your-groq-api-key-here':
+            return None, 'groq'
+        try:
+            return Groq(api_key=key), 'groq'
+        except Exception:
+            return None, 'groq'
+
+    elif provider == 'openai':
+        try:
+            import openai as _openai
+            key = api_key or os.getenv('OPENAI_API_KEY', '')
+            if not key:
+                raise ValueError('No OpenAI API key configured')
+            return _openai.OpenAI(api_key=key), 'openai'
+        except ImportError:
+            raise ImportError("openai package is not installed. Run: pip install openai")
+
+    elif provider == 'anthropic':
+        try:
+            import anthropic as _anthropic
+            key = api_key or os.getenv('ANTHROPIC_API_KEY', '')
+            if not key:
+                raise ValueError('No Anthropic API key configured')
+            return _anthropic.Anthropic(api_key=key), 'anthropic'
+        except ImportError:
+            raise ImportError("anthropic package is not installed. Run: pip install anthropic")
+
+    # Unknown provider — fall back to groq
+    return get_groq_client(), 'groq'
+
+
+def perform_ai_review_with_provider(code, language, review_type, provider='groq', api_key=None, custom_rules=None):
+    """
+    Perform AI code review with a specific provider (groq, openai, or anthropic).
+    Returns the same dict format as perform_ai_code_review.
+    """
+    provider = (provider or 'groq').lower()
+
+    # Build the prompt
+    review_prompts = {
+        "quick": f"Perform a quick code review for this {language} code. Identify critical issues.",
+        "deep": f"Perform a comprehensive code review for this {language} code.",
+        "security": f"Perform a security-focused code review for this {language} code. Check OWASP Top 10.",
+        "performance": f"Perform a performance-focused code review for this {language} code.",
+        "bugfix": f"Review this {language} code specifically for potential bugs and logical errors.",
+    }
+    base_prompt = review_prompts.get(review_type, review_prompts["quick"])
+    if custom_rules:
+        import json as _json
+        base_prompt += f"\n\nCustom Review Rules (apply these specifically):\n{_json.dumps(custom_rules, indent=2)}"
+    full_prompt = f"{base_prompt}\n\nCode to review:\n```{language}\n{code}\n```"
+
+    try:
+        if provider == 'openai':
+            import openai as _openai
+            key = api_key or os.getenv('OPENAI_API_KEY', '')
+            client = _openai.OpenAI(api_key=key)
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": full_prompt}],
+                temperature=0.3,
+                max_tokens=2048,
+            )
+            review_result = response.choices[0].message.content
+
+        elif provider == 'anthropic':
+            import anthropic as _anthropic
+            key = api_key or os.getenv('ANTHROPIC_API_KEY', '')
+            client = _anthropic.Anthropic(api_key=key)
+            message = client.messages.create(
+                model="claude-haiku-4-5-20251001",
+                max_tokens=2048,
+                messages=[{"role": "user", "content": full_prompt}],
+            )
+            review_result = message.content[0].text
+
+        else:  # groq (default)
+            return perform_ai_code_review(code, language, review_type)
+
+        scorecard = extract_scorecard(review_result, code, language)
+        return {
+            "summary": extract_summary(review_result),
+            "aiSuggestions": extract_suggestions(review_result),
+            "issues": extract_issues(review_result),
+            "improvedCode": extract_improved_code(review_result, code),
+            "test_suggestions": generate_test_suggestions(code, language),
+            "overall_score": calculate_overall_score(review_result),
+            "ai_response": review_result,
+            "review_type": review_type,
+            "language": language,
+            "scorecard": scorecard,
+            "detailed_explanations": generate_detailed_explanations(review_result, code, language),
+        }
+
+    except Exception as exc:
+        import logging
+        logging.getLogger('refactorai.ai').warning(
+            f"AI provider '{provider}' failed ({exc}), falling back to Groq"
+        )
+        return perform_ai_code_review(code, language, review_type)
+
+
 # Initialize Groq client
 def get_groq_client():
     api_key = os.getenv('GROQ_API_KEY')
@@ -86,9 +196,10 @@ def perform_ai_code_review(code: str, language: str = "python", review_type: str
                         "content": full_prompt,
                     }
                 ],
-                model="qwen/qwen3-32b",  # Using Qwen model for code review
+                model="llama-3.3-70b-versatile",  # Using valid Groq model
                 temperature=0.3,  # Lower temperature for more consistent, analytical responses
                 max_tokens=2048,
+                timeout=60,  # 60 second timeout to prevent hanging
                 stream=stream
             )
 
@@ -149,7 +260,7 @@ def perform_ai_code_review(code: str, language: str = "python", review_type: str
                         "content": full_prompt,
                     }
                 ],
-                model="qwen/qwen3-32b",
+                model="llama-3.3-70b-versatile",
                 temperature=0.3,
                 max_tokens=2048,
             )
@@ -196,9 +307,7 @@ def perform_ai_code_review(code: str, language: str = "python", review_type: str
         # Check if it's an authentication error (invalid API key)
         if "401" in error_msg or "invalid_api_key" in error_msg or "Invalid API Key" in error_msg:
             print("Invalid API key detected. Please update your GROQ_API_KEY in the .env file.")
-            # Set the client to None to prevent repeated failed calls in this session
-            # In a real application, you might want to cache this result
-            return generate_fallback_review(code, language, review_type)
+            raise ValueError("AI service authentication failed: invalid or missing GROQ_API_KEY. Please contact the administrator.")
 
         # Check if it's a rate limit or request size error
         if "413" in error_msg or "rate_limit" in error_msg or "Request too large" in error_msg or "tokens" in error_msg:

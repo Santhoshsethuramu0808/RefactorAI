@@ -16,10 +16,10 @@ const AdminLogs = () => {
   const eventSourceRef = useRef(null);
   const { user } = useAuth();
 
-  // Check if user is admin with the specific email
+  // Check if user is admin
   useEffect(() => {
-    if (!user || user.role !== 'admin' || user.email !== 'admin@codereviewer.com') {
-      setError('Access denied. Only admin@codereviewer.com can access system logs.');
+    if (!user || user.role !== 'admin') {
+      setError('Access denied. Only administrators can access system logs.');
       return;
     }
   }, [user]);
@@ -41,12 +41,8 @@ const AdminLogs = () => {
     }
 
     try {
-      // Create SSE connection with auth header
-      const eventSource = new EventSource('/api/admin/logs/stream', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      const apiBase = (process.env.REACT_APP_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+      const eventSource = new EventSource(`${apiBase}/admin/logs/stream?token=${encodeURIComponent(token)}`);
 
       eventSource.onopen = () => {
         console.log('Connected to admin logs stream');
@@ -154,7 +150,7 @@ const AdminLogs = () => {
     };
   }, []);
 
-  if (!user || user.role !== 'admin' || user.email !== 'admin@codereviewer.com') {
+  if (!user || user.role !== 'admin') {
     return (
       <Layout>
         <Container className="py-4">
@@ -162,7 +158,7 @@ const AdminLogs = () => {
             <Col>
               <Alert variant="danger">
                 <h4>Access Denied</h4>
-                <p>Only admin@codereviewer.com can access system logs.</p>
+                <p>Only administrators can access system logs.</p>
               </Alert>
             </Col>
           </Row>

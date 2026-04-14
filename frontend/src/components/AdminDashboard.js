@@ -26,7 +26,7 @@ const AdminDashboard = () => {
     try {
       const res = await adminAPI.getAnalytics();
       setAnalytics(res.data);
-      setRecentActivity(res.data.recentActivity || []);
+      setRecentActivity(res.data.recent_activity || []);
     } catch (error) {
       console.error('Error fetching analytics:', error);
       addNotification('Error fetching analytics', 'danger');
@@ -91,7 +91,7 @@ const AdminDashboard = () => {
                   <FaUsers className="text-primary fs-3" />
                 </div>
               </div>
-              <Card.Title>{analytics.total_users || 0}</Card.Title>
+              <Card.Title>{analytics.users?.total || 0}</Card.Title>
               <Card.Text className="text-muted">Total Users</Card.Text>
             </Card.Body>
           </Card>
@@ -104,8 +104,8 @@ const AdminDashboard = () => {
                   <FaUsers className="text-success fs-3" />
                 </div>
               </div>
-              <Card.Title>{analytics.active_users || 0}</Card.Title>
-              <Card.Text className="text-muted">Active Users</Card.Text>
+              <Card.Title>{analytics.system?.active_users_last_24h || 0}</Card.Title>
+              <Card.Text className="text-muted">Active Users (24h)</Card.Text>
             </Card.Body>
           </Card>
         </Col>
@@ -117,7 +117,7 @@ const AdminDashboard = () => {
                   <FaChartBar className="text-info fs-3" />
                 </div>
               </div>
-              <Card.Title>{analytics.total_reviews || 0}</Card.Title>
+              <Card.Title>{analytics.reviews?.total || 0}</Card.Title>
               <Card.Text className="text-muted">Total Reviews</Card.Text>
             </Card.Body>
           </Card>
@@ -130,7 +130,7 @@ const AdminDashboard = () => {
                   <FaCode className="text-warning fs-3" />
                 </div>
               </div>
-              <Card.Title>{analytics.top_languages ? Object.keys(analytics.top_languages).length : 0}</Card.Title>
+              <Card.Title>{analytics.reviews?.by_language ? Object.keys(analytics.reviews.by_language).length : 0}</Card.Title>
               <Card.Text className="text-muted">Languages Used</Card.Text>
             </Card.Body>
           </Card>
@@ -144,9 +144,9 @@ const AdminDashboard = () => {
               <h5><FaChartBar className="me-2" />Language Usage</h5>
             </Card.Header>
             <Card.Body>
-              {analytics.top_languages && Object.keys(analytics.top_languages).length > 0 ? (
+              {analytics.reviews?.by_language && Object.keys(analytics.reviews.by_language).length > 0 ? (
                 <ListGroup variant="flush">
-                  {Object.entries(analytics.top_languages).map(([lang, count]) => (
+                  {Object.entries(analytics.reviews.by_language).map(([lang, count]) => (
                     <ListGroup.Item key={lang} className="d-flex justify-content-between">
                       <span className="text-capitalize">{lang}</span>
                       <Badge bg="primary">{count}</Badge>

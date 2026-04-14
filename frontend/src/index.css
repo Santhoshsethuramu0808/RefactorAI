@@ -1,5 +1,5 @@
 /* ===================================
-   Global Reset & Base Styles for AI Code Reviewer
+   Global Reset & Base Styles for Refactor AI
    =================================== */
 *, *::before, *::after {
   margin: 0;
@@ -31,6 +31,7 @@ body {
 #root {
   width: 100%;
   min-height: 100vh;
+  content-visibility: auto;
 }
 
 code {
@@ -65,3 +66,51 @@ code {
 a, button, input, textarea, select {
   transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
+
+/* ===================================
+   Spin animation (react-icons + fa)
+   =================================== */
+@keyframes fa-spin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+.fa-spin {
+  animation: fa-spin 1s linear infinite;
+}
+
+/* ===================================
+   Bootstrap table dark-mode fix
+   =================================== */
+.table > :not(caption) > * > * {
+  background-color: transparent !important;
+  color: inherit !important;
+}
+
+/* ===================================
+   Bootstrap ProgressBar dark-mode fix
+   =================================== */
+.progress {
+  background: color-mix(in srgb, #464554 30%, transparent) !important;
+  border-radius: 999px !important;
+  height: 6px !important;
+}
+.progress-bar {
+  border-radius: 999px !important;
+}
+
+/* ===================================
+   Bootstrap Card dark fix
+   =================================== */
+.card-header, .card-footer {
+  background: transparent !important;
+  border-color: color-mix(in srgb, #464554 15%, transparent) !important;
+}
+
+/* ===================================
+   Misc helpers not in paas-theme
+   =================================== */
+.cursor-pointer { cursor: pointer; }
+.text-xs { font-size: 0.75rem !important; }
+.text-sm { font-size: 0.875rem !important; }
+.fw-600  { font-weight: 600 !important; }
+.fw-700  { font-weight: 700 !important; }

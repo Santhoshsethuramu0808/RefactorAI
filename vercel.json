@@ -39,6 +39,6 @@
     }
   ],
   "env": {
-    "REACT_APP_API_URL": "${VERCEL_URL}"
+    "REACT_APP_API_URL": "/api"
   }
 }

@@ -1,32 +1,55 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNotifications } from '../components/NotificationSystem';
 import Layout from './Layout';
 import { adminAPI } from '../services/api';
+import { useCache } from '../utils/useCache';
 import { Row, Col, Card, Table, Badge, Alert, Form } from 'react-bootstrap';
 import { FaChartBar, FaUsers, FaCogs, FaLanguage, FaUser, FaFileAlt } from 'react-icons/fa';
 import { formatDateOnlyToIST, formatToIST } from '../utils/dateUtils';
 
 const Analytics = () => {
-  const [analytics, setAnalytics] = useState({});
   const [userReports, setUserReports] = useState({});
   const [selectedUser, setSelectedUser] = useState('');
-  const [error, setError] = useState('');
+  const [usersList, setUsersList] = useState([]);
   const { addNotification } = useNotifications();
 
-  const fetchAnalytics = useCallback(async () => {
-    try {
-      const res = await adminAPI.getAnalytics();
-      setAnalytics(res.data);
-    } catch (error) {
-      const errorMessage = error.response?.data?.message || 'Failed to fetch analytics';
-      setError(errorMessage);
-      addNotification(errorMessage, 'danger');
-    }
-  }, [addNotification]);
+  // Use cache with 1 minute TTL
+  const { data: analyticsRes, error: cacheError } = useCache(
+    'admin-analytics',
+    () => adminAPI.getAnalytics(),
+    { ttl: 60000 }
+  );
 
-  useEffect(() => {
-    fetchAnalytics();
-  }, [fetchAnalytics]);
+  const rawAnalytics = useMemo(() => analyticsRes?.data || {}, [analyticsRes]);
+
+  // Map backend nested structure to flat keys used by this component
+  const analytics = useMemo(() => {
+    const byLanguage = rawAnalytics.reviews?.by_language || {};
+    return {
+      totalUsers: rawAnalytics.users?.total || 0,
+      activeUsers: rawAnalytics.system?.active_users_last_24h || 0,
+      totalReviews: rawAnalytics.reviews?.total || 0,
+      totalSubmissions: rawAnalytics.reviews?.total || 0,
+      languageStats: Object.entries(byLanguage)
+        .map(([lang, count]) => ({ _id: lang, count }))
+        .sort((a, b) => b.count - a.count),
+      // pass through the raw object so other parts of the UI can read sub-keys if needed
+      ...rawAnalytics,
+    };
+  }, [rawAnalytics]);
+  const error = useMemo(() => (cacheError ? (cacheError.response?.data?.message || 'Failed to fetch analytics') : ''), [cacheError]);
+
+  // Fetch users for the dropdown separately (analytics endpoint returns aggregated data, not a user list)
+  const fetchUsers = useCallback(async () => {
+    try {
+      const res = await adminAPI.getUsers(1, 100);
+      setUsersList(res.data?.users || []);
+    } catch (err) {
+      console.error('Failed to load users list:', err);
+    }
+  }, []);
+
+  useEffect(() => { fetchUsers(); }, [fetchUsers]);
 
   const fetchUserReport = async (userId) => {
     try {
@@ -149,9 +172,9 @@ const Analytics = () => {
                 <Form.Label>Select User</Form.Label>
                 <Form.Select value={selectedUser} onChange={(e) => handleUserSelect(e.target.value)}>
                   <option value="">Choose a user...</option>
-                  {analytics.users?.map((user) => (
+                  {usersList.map((user) => (
                     <option key={user.id} value={user.id}>
-                      {user.firstName} {user.lastName} ({user.email})
+                      {user.first_name} {user.last_name} ({user.email})
                     </option>
                   ))}
                 </Form.Select>

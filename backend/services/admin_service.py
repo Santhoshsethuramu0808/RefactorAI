@@ -32,12 +32,18 @@ class AdminService(BaseService):
     def _validate_admin_permission(self, user_id: str) -> None:
         """Validate admin permissions"""
         user = self.repository.get_user_by_id(user_id)
-        if not user or user.get('role') != 'admin':
+        if not user:
+            raise ForbiddenError("User not found")
+        if user.get('role') != 'admin':
             raise ForbiddenError("Admin privileges required")
+        if user.get('is_active') is False:
+            raise ForbiddenError("Admin account is not active")
 
-    def get_all_users(self, limit: int = None, skip: int = None) -> List[Dict[str, Any]]:
+    def get_all_users(self, limit: int = None, skip: int = None, requester_id: str = None) -> List[Dict[str, Any]]:
         """Get all users (admin only)"""
         self._validate_pagination(limit, skip)
+        if requester_id:
+            self._validate_admin_permission(requester_id)
         return self.repository.get_all_users(limit, skip)
 
     def get_user_details(self, user_id: str) -> Dict[str, Any]:
@@ -173,47 +179,176 @@ class AdminService(BaseService):
             raise error
 
     def get_system_analytics(self) -> Dict[str, Any]:
-        """Get comprehensive system analytics (admin only)"""
+        """Get comprehensive system analytics (admin only) - Uses flow.md analytics utility"""
         try:
-            # Get user statistics
-            total_users = self.repository.count_users()
-            active_users = self.repository.count_users_by_status('active')
-            new_users_today = self.repository.count_users_created_today()
-
-            # Get review statistics
-            total_reviews = self.review_repository.count_reviews()
-            successful_reviews = self.review_repository.count_reviews_by_status('completed')
-            failed_reviews = self.review_repository.count_reviews_by_status('failed')
-
-            # Get language statistics
-            language_stats = self.review_repository.get_language_statistics()
-
-            # Get review type statistics
-            review_type_stats = self.review_repository.get_review_type_statistics()
-
-            # Get monthly trends
-            monthly_trends = self.review_repository.get_monthly_trends()
-
-            return {
-                'user_analytics': {
-                    'total_users': total_users,
-                    'active_users': active_users,
-                    'new_users_today': new_users_today,
-                    'user_growth_rate': self._calculate_growth_rate(total_users, active_users)
-                },
-                'review_analytics': {
-                    'total_reviews': total_reviews,
-                    'successful_reviews': successful_reviews,
-                    'failed_reviews': failed_reviews,
-                    'success_rate': (successful_reviews / total_reviews * 100) if total_reviews > 0 else 0,
-                    'avg_review_time': self.review_repository.get_average_review_time()
-                },
-                'popular_languages': language_stats,
-                'review_types_breakdown': review_type_stats,
-                'monthly_trends': monthly_trends
-            }
+            from utils.analytics import get_system_analytics
+            return get_system_analytics()
         except Exception as error:
             raise ServiceError(f"Analytics generation failed: {str(error)}")
+
+    def change_user_role(self, user_id: str, new_role: str) -> Dict[str, Any]:
+        """Change a user's role (admin only) - flow.md Phase 7"""
+        self._validate_entity_id(user_id)
+        self._validate_admin_permission(self._get_current_user_id())
+        self._validate_role(new_role)
+
+        from utils.mongodb_utils import update_user, get_user_by_id
+        from utils.audit_logger import log_admin_action, AuditAction
+
+        # Verify user exists
+        user = get_user_by_id(user_id)
+        if not user:
+            raise NotFoundError("User not found")
+
+        old_role = user.role
+        if old_role == new_role:
+            raise ValidationError("User already has this role")
+
+        # Update user role
+        update_data = {'role': new_role, 'updated_at': datetime.utcnow()}
+        updated = update_user(user_id, update_data)
+
+        if not updated:
+            raise ServiceError("Failed to update user role")
+
+        # Log the action
+        log_admin_action(
+            self._get_current_user_id(),
+            AuditAction.ADMIN_VIEW_USERS,
+            user_id,
+            {'action': 'role_change', 'old_role': old_role, 'new_role': new_role}
+        )
+
+        # Return updated user
+        updated_user = get_user_by_id(user_id)
+        return self._create_success_response(
+            {'id': user_id, 'email': updated_user.email, 'role': new_role},
+            f"User role changed from {old_role} to {new_role}"
+        )
+
+    def get_audit_logs(self, page: int = 1, per_page: int = 100, action_type: str = None,
+                      user_id: str = None, start_date: str = None, end_date: str = None) -> Dict[str, Any]:
+        """Get audit logs with filtering - flow.md Phase 7"""
+        from utils.analytics import get_audit_logs_collection
+        from bson import ObjectId
+        from datetime import datetime
+
+        self._validate_pagination(per_page, per_page)
+
+        collection = get_audit_logs_collection()
+        skip = (page - 1) * per_page
+
+        # Build query
+        query = {}
+        if action_type:
+            query['action_type'] = action_type
+        if user_id:
+            query['user_id'] = ObjectId(user_id) if isinstance(user_id, str) else user_id
+        if start_date or end_date:
+            query['timestamp'] = {}
+            if start_date:
+                # Validate date format to prevent injection
+                try:
+                    query['timestamp']['$gte'] = datetime.fromisoformat(start_date)
+                except ValueError:
+                    raise ValidationError(f'Invalid start_date format: {start_date}')
+            if end_date:
+                try:
+                    query['timestamp']['$lte'] = datetime.fromisoformat(end_date)
+                except ValueError:
+                    raise ValidationError(f'Invalid end_date format: {end_date}')
+
+        total = collection.count_documents(query)
+        cursor = collection.find(query).sort('timestamp', -1).skip(skip).limit(per_page)
+        logs = list(cursor)
+
+        # Format logs
+        formatted_logs = []
+        for log in logs:
+            formatted_logs.append({
+                'id': str(log['_id']),
+                'user_id': str(log['user_id']) if log.get('user_id') else None,
+                'action_type': log.get('action_type'),
+                'target_id': str(log['target_id']) if log.get('target_id') else None,
+                'target_type': log.get('target_type'),
+                'metadata': log.get('metadata', {}),
+                'ip_address': log.get('ip_address'),
+                'timestamp': log['timestamp'].isoformat() if hasattr(log['timestamp'], 'isoformat') else str(log['timestamp'])
+            })
+
+        return {
+            'logs': formatted_logs,
+            'total': total,
+            'page': page,
+            'pages': (total + per_page - 1) // per_page
+        }
+
+    def bulk_user_action(self, user_ids: list, action: str, params: Dict[str, Any] = None) -> Dict[str, Any]:
+        """Perform bulk action on multiple users - flow.md Phase 7"""
+        self._validate_admin_permission(self._get_current_user_id())
+
+        from utils.mongodb_utils import update_user, get_users_collection
+        from utils.audit_logger import log_admin_action, AuditAction
+        from bson import ObjectId
+
+        valid_actions = ['activate', 'deactivate', 'delete', 'change_role', 'reset_quota']
+        if action not in valid_actions:
+            raise ValidationError(f"Invalid bulk action: {action}")
+
+        results = {'success': [], 'failed': []}
+
+        for user_id in user_ids:
+            try:
+                user_id_obj = ObjectId(user_id) if isinstance(user_id, str) else user_id
+
+                # Verify user exists
+                user = get_users_collection().find_one({'_id': user_id_obj})
+                if not user:
+                    results['failed'].append({'user_id': str(user_id), 'error': 'User not found'})
+                    continue
+
+                # Perform action
+                if action == 'activate':
+                    update_user(str(user_id_obj), {'is_active': True, 'updated_at': datetime.utcnow()})
+                elif action == 'deactivate':
+                    update_user(str(user_id_obj), {'is_active': False, 'updated_at': datetime.utcnow()})
+                elif action == 'delete':
+                    get_users_collection().delete_one({'_id': user_id_obj})
+                elif action == 'change_role':
+                    if params and params.get('role'):
+                        self._validate_role(params['role'])
+                        update_user(str(user_id_obj), {'role': params['role'], 'updated_at': datetime.utcnow()})
+                elif action == 'reset_quota':
+                    from utils.mongodb_utils import get_user_by_id
+                    user_obj = get_user_by_id(str(user_id_obj))
+                    if user_obj:
+                        new_usage_stats = user_obj.usage_stats.copy()
+                        new_usage_stats['reviews_this_month'] = 0
+                        new_usage_stats['code_gen_count'] = 0
+                        update_user(str(user_id_obj), {'usage_stats': new_usage_stats})
+
+                results['success'].append(str(user_id))
+
+            except Exception as e:
+                results['failed'].append({'user_id': str(user_id), 'error': str(e)})
+
+        # Log bulk action
+        log_admin_action(
+            self._get_current_user_id(),
+            'bulk_user_action',
+            None,
+            {'action': action, 'user_ids': user_ids, 'results': {'success_count': len(results['success']), 'failed_count': len(results['failed'])}}
+        )
+
+        return {
+            'message': f"Bulk {action} completed",
+            'results': results
+        }
+
+    def get_user_analytics(self, user_id: str) -> Dict[str, Any]:
+        """Get analytics for a specific user - flow.md Phase 7"""
+        from utils.analytics import get_user_analytics
+        return get_user_analytics(user_id)
 
     def get_review_statistics(self) -> Dict[str, Any]:
         """Get detailed review statistics (admin only)"""
@@ -363,7 +498,7 @@ class AdminService(BaseService):
 
     def _validate_role(self, role: str) -> None:
         """Validate user role"""
-        valid_roles = ['admin', 'user', 'premium_user', 'banned']
+        valid_roles = ['admin', 'developer', 'user', 'premium_user', 'banned']
         if role not in valid_roles:
             raise ValidationError(f"Invalid role: {role}")
 

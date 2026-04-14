@@ -117,7 +117,7 @@ def get_ticket(ticket_id):
 
     try:
         ticket_doc = Ticket.find_by_id(ticket_id)
-    except:
+    except Exception:
         return jsonify({'error': 'Invalid ticket ID'}), 400
 
     if not ticket_doc:

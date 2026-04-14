@@ -217,6 +217,20 @@ class ReviewService(BaseService):
         """Get review statistics"""
         return self.repository.get_review_stats(user_id)
 
+    def get_user_reviews_with_stats(self, user_id: str, limit: int = None, skip: int = None) -> Dict[str, Any]:
+        """
+        Get user reviews with stats in single $facet query (Performance Optimization)
+
+        This method combines data retrieval and statistics into a single database operation,
+        reducing round-trips from 2 to 1.
+
+        Returns:
+            Dict with keys: submissions, total, stats
+        """
+        self._validate_entity_id(user_id)
+        self._validate_pagination(limit, skip)
+        return self.repository.get_user_reviews_with_stats(user_id, limit, skip)
+
     def trigger_ai_review(self, review_id: str) -> Dict[str, Any]:
         """Trigger AI code review for a submission"""
         self._validate_entity_id(review_id)

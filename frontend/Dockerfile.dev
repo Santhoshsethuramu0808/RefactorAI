@@ -1,0 +1,24 @@
+# Frontend Development Dockerfile (flow.md v1.3.0)
+# Supports hot-reload with React dev server
+
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install dependencies
+RUN npm ci
+
+# Copy frontend source
+COPY . .
+
+# Expose port for dev server
+EXPOSE 3000
+
+# Start development server with hot-reload
+ENV CHOKIDAR_USEPOLLING=true
+ENV WATCHPACK_POLLING=true
+
+CMD ["npm", "start"]

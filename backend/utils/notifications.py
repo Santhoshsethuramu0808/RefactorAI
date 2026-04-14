@@ -3,8 +3,7 @@ Notification utilities for sending email and other notifications
 """
 import os
 from datetime import datetime
-from utils.mongodb_utils import get_user_by_id
-from utils.mongodb_utils import logs_collection
+from utils.mongodb_utils import get_user_by_id, get_logs_collection, get_notifications_collection
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
@@ -82,8 +81,7 @@ def store_user_notification(user_id, title, message, notification_type, related_
     """
     Store a notification in the database for the user to see on the frontend
     """
-    from utils.mongodb_utils import notifications_collection
-    from datetime import datetime
+    from datetime import datetime, timedelta
 
     notification = {
         'user_id': user_id,
@@ -93,11 +91,11 @@ def store_user_notification(user_id, title, message, notification_type, related_
         'related_id': related_id,
         'read': False,
         'created_at': datetime.utcnow(),
-        'expires_at': datetime.utcnow().replace(hour=23, minute=59, second=59, microsecond=999999)  # Expires at end of day
+        'expires_at': datetime.utcnow() + timedelta(days=7)
     }
 
     try:
-        result = notifications_collection.insert_one(notification)
+        get_notifications_collection().insert_one(notification)
         return True
     except Exception as e:
         print(f"Error storing notification in database: {str(e)}")
@@ -106,22 +104,20 @@ def store_user_notification(user_id, title, message, notification_type, related_
 
 def get_user_notifications(user_id):
     """
-    Get all notifications for a specific user
+    Get all notifications for a specific user (last 7 days, not expired)
     """
-    from utils.mongodb_utils import notifications_collection
-    from datetime import datetime
+    from datetime import datetime, timedelta
 
     try:
-        # Get all notifications for the user that haven't expired and are not too old
-        cutoff_date = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)  # Beginning of today
-        notifications = list(notifications_collection.find({
+        cutoff_date = datetime.utcnow() - timedelta(days=7)
+        notifications = list(get_notifications_collection().find({
             'user_id': user_id,
             'created_at': {'$gte': cutoff_date},
             '$or': [
                 {'expires_at': {'$exists': False}},
                 {'expires_at': {'$gte': datetime.utcnow()}}
             ]
-        }).sort('created_at', -1))
+        }).sort('created_at', -1).limit(50))
 
         return notifications
     except Exception as e:
@@ -133,11 +129,8 @@ def mark_notification_as_read(notification_id):
     """
     Mark a specific notification as read
     """
-    from utils.mongodb_utils import notifications_collection
-    from datetime import datetime
-
     try:
-        result = notifications_collection.update_one(
+        result = get_notifications_collection().update_one(
             {'_id': notification_id},
             {'$set': {'read': True, 'read_at': datetime.utcnow()}}
         )
@@ -151,11 +144,8 @@ def mark_all_notifications_as_read(user_id):
     """
     Mark all notifications for a user as read
     """
-    from utils.mongodb_utils import notifications_collection
-    from datetime import datetime
-
     try:
-        result = notifications_collection.update_many(
+        result = get_notifications_collection().update_many(
             {'user_id': user_id, 'read': False},
             {'$set': {'read': True, 'read_at': datetime.utcnow()}}
         )
@@ -213,7 +203,7 @@ def log_notification_attempt(ticket_id, user_id, notification_type, recipient):
         'status': 'attempted',
         'timestamp': datetime.utcnow()
     }
-    logs_collection.insert_one(log_entry)
+    get_logs_collection().insert_one(log_entry)
 
 
 def log_notification_success(ticket_id, user_id, notification_type, recipient):
@@ -229,7 +219,7 @@ def log_notification_success(ticket_id, user_id, notification_type, recipient):
         'status': 'sent',
         'timestamp': datetime.utcnow()
     }
-    logs_collection.insert_one(log_entry)
+    get_logs_collection().insert_one(log_entry)
 
 
 def log_notification_failure(ticket_id, user_id, notification_type, recipient, error_message):
@@ -246,4 +236,4 @@ def log_notification_failure(ticket_id, user_id, notification_type, recipient, e
         'error': error_message,
         'timestamp': datetime.utcnow()
     }
-    logs_collection.insert_one(log_entry)
+    get_logs_collection().insert_one(log_entry)

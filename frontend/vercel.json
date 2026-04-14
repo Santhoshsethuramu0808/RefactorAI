@@ -17,6 +17,6 @@
     }
   ],
   "env": {
-    "REACT_APP_API_URL": "https://code-reviewer-sepia.vercel.app"
+    "REACT_APP_API_URL": "https://code-reviewer-sepia.vercel.app/api"
   }
 }
