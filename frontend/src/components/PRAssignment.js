@@ -101,8 +101,13 @@ const PRAssignment = () => {
       await prAssignmentAPI.deleteRule(id);
       setRules(prev => prev.filter(r => r.id !== id));
       addNotification('Rule deleted', 'info');
-    } catch {
-      addNotification('Failed to delete rule', 'danger');
+    } catch (err) {
+      if (err.response?.status === 404) {
+        // Rule no longer exists in DB — re-sync state from server
+        fetchRules();
+      } else {
+        addNotification('Failed to delete rule', 'danger');
+      }
     } finally {
       setDeleting(null);
     }

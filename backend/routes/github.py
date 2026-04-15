@@ -51,10 +51,11 @@ def connect_github():
         from bson import ObjectId
 
         collection = get_github_integrations_collection()
-        existing_integration = collection.find_one({'user_id': ObjectId(current_user_id)})
+        user_oid = ObjectId(current_user_id)
+        existing_integration = collection.find_one({'user_id': user_oid})
 
         integration_data = {
-            'user_id': str(current_user_id),
+            'user_id': user_oid,
             'github_user_id': user_data['id'],
             'github_username': user_data['login'],
             'access_token': github_token,
@@ -69,8 +70,7 @@ def connect_github():
             )
         else:
             integration_data['connected_at'] = datetime.utcnow()
-            from mongodb_models import GitHubIntegration
-            GitHubIntegration.create(integration_data)
+            collection.insert_one(integration_data)
 
         return jsonify({
             'message': 'GitHub connected successfully',
@@ -83,6 +83,7 @@ def connect_github():
         }), 200
 
     except Exception as e:
+        logger.exception(f"Error in connect_github: {e}")
         return jsonify({'error': f'Error connecting to GitHub: {str(e)}'}), 500
 
 @github_bp.route('/repositories', methods=['GET'])

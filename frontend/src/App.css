@@ -1,50 +1,28 @@
 /* ===================================
    Application Base Styles
    =================================== */
+
+/* Lock the scroll to the viewport column only — body must never scroll */
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
 .App {
   width: 100%;
-  min-height: 100vh;
+  height: 100%;
+  overflow: hidden;
 }
 
 /* ===================================
    Container Overrides for PaaS Layout
    =================================== */
 .container-fluid {
-  padding-left: 2rem;
-  padding-right: 2rem;
-  max-width: 1600px;
-}
-
-@media (max-width: 768px) {
-  .container-fluid {
-    padding-left: 1rem;
-    padding-right: 1rem;
-  }
-}
-
-/* ===================================
-   Row & Column Spacing
-   =================================== */
-.row {
-  margin-left: -1rem;
-  margin-right: -1rem;
-}
-
-.row > * {
-  padding-left: 1rem;
-  padding-right: 1rem;
-}
-
-@media (max-width: 768px) {
-  .row {
-    margin-left: -0.5rem;
-    margin-right: -0.5rem;
-  }
-
-  .row > * {
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
-  }
+  padding-left: 0;
+  padding-right: 0;
+  max-width: 100%;
 }
 
 /* ===================================
@@ -52,4 +30,59 @@
    =================================== */
 .card {
   margin-bottom: 1.5rem;
+}
+
+/* ===================================
+   Skip-to-content link (accessibility)
+   =================================== */
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: var(--space-4);
+  background: var(--primary);
+  color: #0c1230;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-decoration: none;
+  z-index: 9999;
+  transition: top 0.15s;
+}
+.skip-link:focus {
+  top: var(--space-4);
+}
+
+/* ===================================
+   Scroll-to-top button
+   =================================== */
+.scroll-top-btn {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--gradient-primary);
+  color: #0c1230;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 500;
+  box-shadow: 0 4px 16px rgba(128, 131, 255, 0.35);
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.scroll-top-btn.visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.scroll-top-btn:hover {
+  filter: brightness(1.1);
+  transform: translateY(-2px);
 }

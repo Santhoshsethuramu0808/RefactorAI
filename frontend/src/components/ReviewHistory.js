@@ -75,6 +75,7 @@ const ScoreRing = ({ score }) => (
 /* ── main component ──────────────────────────────────────────── */
 const ReviewHistory = () => {
   const [submissions, setSubmissions] = useState([]);
+  const [backendStats, setBackendStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
   const [sortField, setSortField] = useState('createdAt');
@@ -89,7 +90,9 @@ const ReviewHistory = () => {
   /* fetch ─────────────────────────────────────────────────────── */
   const fetchSubmissions = React.useCallback(async () => {
     try {
-      const res = await reviewAPI.getSubmissions();
+      // Fetch up to 500 for the list; backend stats cover ALL reviews regardless
+      const res = await reviewAPI.getSubmissions(1, 500);
+      setBackendStats(res.data.stats || null);
       setSubmissions(
         res.data.submissions.map(sub => ({
           id:           sub.id,
@@ -193,17 +196,18 @@ const ReviewHistory = () => {
     return sortDir === 'asc' ? <FaArrowUp size={10} /> : <FaArrowDown size={10} />;
   };
 
-  /* derived stats ─────────────────────────────────────────────── */
-  const total     = submissions.length;
-  const reviewed  = submissions.filter(s => s.status === 'completed').length;
-  const failed    = submissions.filter(s => s.status === 'failed').length;
+  /* derived stats — prefer backend aggregation (covers ALL reviews, not just current page) */
+  const total    = backendStats?.totalReviews    ?? submissions.length;
+  const reviewed = backendStats?.completedReviews ?? submissions.filter(s => s.status === 'completed').length;
+  const failed   = backendStats?.failedReviews    ?? submissions.filter(s => s.status === 'failed').length;
 
-  const avgScore  = (() => {
+  const avgScore = (() => {
+    if (backendStats?.avgScore != null) return Math.round(backendStats.avgScore);
     const scored = submissions.filter(s => s.scorecard && Object.keys(s.scorecard).length > 0);
     if (!scored.length) return 0;
     const sum = scored.reduce((acc, s) => {
-      const vals = Object.values(s.scorecard);
-      return acc + (vals.reduce((a, v) => a + v, 0) / vals.length);
+      const vals = Object.values(s.scorecard).filter(v => typeof v === 'number');
+      return acc + (vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : 0);
     }, 0);
     return Math.round(sum / scored.length);
   })();

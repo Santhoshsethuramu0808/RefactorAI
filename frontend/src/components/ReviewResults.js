@@ -15,85 +15,190 @@ import { LoadingOverlay } from './loading';
 import { Scorecard, DetailedExplanations, PredictiveAnalytics } from './review';
 import ReviewComments from './ReviewComments';
 
-// ── Diff computation (no npm package) ────────────────────────────
-const computeDiff = (original, improved) => {
-  const origLines = (original || '').split('\n');
-  const impLines  = (improved  || '').split('\n');
-  const maxLen    = Math.max(origLines.length, impLines.length);
-  const result    = [];
-  for (let i = 0; i < maxLen; i++) {
-    const o = origLines[i] ?? null;
-    const n = impLines[i]  ?? null;
-    if (o === n)   result.push({ type: 'same',    line: o,                lineNum: i + 1 });
-    else if (o === null) result.push({ type: 'added',   line: n,          lineNum: i + 1 });
-    else if (n === null) result.push({ type: 'removed', line: o,          lineNum: i + 1 });
-    else           result.push({ type: 'changed', original: o, improved: n, lineNum: i + 1 });
+// ── Word-level LCS diff ───────────────────────────────────────────
+// Returns array of {text, type: 'same'|'removed'|'added'}
+const wordDiff = (a, b) => {
+  const wa = a.split(/(\s+)/);
+  const wb = b.split(/(\s+)/);
+  const m = wa.length, n = wb.length;
+  // LCS table
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 1; i <= m; i++)
+    for (let j = 1; j <= n; j++)
+      dp[i][j] = wa[i-1] === wb[j-1] ? dp[i-1][j-1] + 1 : Math.max(dp[i-1][j], dp[i][j-1]);
+  // Backtrack
+  const result = [];
+  let i = m, j = n;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && wa[i-1] === wb[j-1]) {
+      result.unshift({ text: wa[i-1], type: 'same' });
+      i--; j--;
+    } else if (j > 0 && (i === 0 || dp[i][j-1] >= dp[i-1][j])) {
+      result.unshift({ text: wb[j-1], type: 'added' });
+      j--;
+    } else {
+      result.unshift({ text: wa[i-1], type: 'removed' });
+      i--;
+    }
   }
   return result;
 };
 
-// ── DiffView ─────────────────────────────────────────────────────
-const DiffView = React.memo(({ original, improved }) => {
-  const diff = useMemo(() => computeDiff(original, improved), [original, improved]);
+// ── Line-level diff ───────────────────────────────────────────────
+const computeLineDiff = (original, improved) => {
+  const origLines = (original || '').split('\n');
+  const impLines  = (improved  || '').split('\n');
+  const m = origLines.length, n = impLines.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 1; i <= m; i++)
+    for (let j = 1; j <= n; j++)
+      dp[i][j] = origLines[i-1] === impLines[j-1]
+        ? dp[i-1][j-1] + 1
+        : Math.max(dp[i-1][j], dp[i][j-1]);
 
-  const lineStyle = (type) => {
-    const base = {
-      display: 'flex',
-      fontFamily: 'monospace',
-      fontSize: '0.82rem',
-      lineHeight: '1.5',
-      whiteSpace: 'pre-wrap',
-      wordBreak: 'break-word',
-    };
-    if (type === 'added')   return { ...base, background: 'color-mix(in srgb, var(--success) 14%, transparent)' };
-    if (type === 'removed') return { ...base, background: 'color-mix(in srgb, var(--danger) 14%, transparent)' };
-    if (type === 'changed') return base;
-    return { ...base, background: 'transparent' };
-  };
+  const result = [];
+  let i = m, j = n;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && origLines[i-1] === impLines[j-1]) {
+      result.unshift({ type: 'same', line: origLines[i-1], origNum: i, newNum: j });
+      i--; j--;
+    } else if (j > 0 && (i === 0 || dp[i][j-1] >= dp[i-1][j])) {
+      result.unshift({ type: 'added', line: impLines[j-1], newNum: j });
+      j--;
+    } else {
+      result.unshift({ type: 'removed', line: origLines[i-1], origNum: i });
+      i--;
+    }
+  }
+
+  // Pair adjacent removed+added as 'changed' for word-level highlighting
+  const paired = [];
+  for (let k = 0; k < result.length; k++) {
+    if (result[k].type === 'removed' && result[k+1]?.type === 'added') {
+      paired.push({ type: 'changed', original: result[k].line, improved: result[k+1].line, origNum: result[k].origNum, newNum: result[k+1].newNum });
+      k++;
+    } else {
+      paired.push(result[k]);
+    }
+  }
+  return paired;
+};
+
+// ── Inline word-diff renderer ─────────────────────────────────────
+const InlineWords = ({ a, b, side }) => {
+  const tokens = useMemo(() => wordDiff(a, b), [a, b]);
+  return (
+    <>
+      {tokens.map((t, i) => {
+        if (t.type === 'same') return <span key={i}>{t.text}</span>;
+        if (side === 'removed' && t.type === 'removed')
+          return <mark key={i} style={{ background: 'rgba(255,80,80,0.35)', color: '#ff6b6b', borderRadius: 2, padding: '0 1px' }}>{t.text}</mark>;
+        if (side === 'added' && t.type === 'added')
+          return <mark key={i} style={{ background: 'rgba(40,220,120,0.25)', color: '#4ade80', borderRadius: 2, padding: '0 1px' }}>{t.text}</mark>;
+        return null;
+      })}
+    </>
+  );
+};
+
+// ── DiffView ─────────────────────────────────────────────────────
+const NUM_W = 42;
+
+const DiffView = React.memo(({ original, improved }) => {
+  const diff = useMemo(() => computeLineDiff(original, improved), [original, improved]);
+
+  const stats = useMemo(() => ({
+    added:   diff.filter(d => d.type === 'added'   || d.type === 'changed').length,
+    removed: diff.filter(d => d.type === 'removed' || d.type === 'changed').length,
+    same:    diff.filter(d => d.type === 'same').length,
+  }), [diff]);
 
   const numStyle = {
-    minWidth: '36px',
+    minWidth: NUM_W,
+    width: NUM_W,
     textAlign: 'right',
-    paddingRight: '12px',
-    color: '#6c757d',
+    paddingRight: 10,
+    paddingLeft: 6,
+    color: 'rgba(150,150,150,0.6)',
     userSelect: 'none',
     flexShrink: 0,
+    fontSize: '0.76rem',
+    borderRight: '1px solid rgba(255,255,255,0.06)',
+    marginRight: 12,
+  };
+
+  const baseRow = {
+    display: 'flex',
+    fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
+    fontSize: '0.82rem',
+    lineHeight: 1.6,
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word',
+    minHeight: '1.6em',
+    padding: '1px 0',
   };
 
   return (
-    <div
-      className="review-code-panel tone-surface-dim"
-      style={{ fontFamily: 'monospace', fontSize: '0.82rem', overflowX: 'auto' }}
-    >
-      {diff.map((entry, idx) => {
-        if (entry.type === 'changed') {
+    <div style={{ border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+      {/* Stats bar */}
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 16,
+        padding: '6px 14px', background: 'var(--surface-dim)',
+        borderBottom: '1px solid var(--border)', fontSize: '0.78rem',
+      }}>
+        <span style={{ color: '#4ade80', fontWeight: 600 }}>+{stats.added} added</span>
+        <span style={{ color: '#f87171', fontWeight: 600 }}>−{stats.removed} removed</span>
+        <span style={{ color: 'var(--text-muted)' }}>{stats.same} unchanged</span>
+      </div>
+
+      {/* Diff lines */}
+      <div style={{ background: '#0d1117', maxHeight: 520, overflowY: 'auto', overflowX: 'auto' }}>
+        {diff.map((entry, idx) => {
+          if (entry.type === 'same') {
+            return (
+              <div key={idx} style={{ ...baseRow }}>
+                <span style={{ ...numStyle, color: 'rgba(150,150,150,0.35)' }}>{entry.origNum}</span>
+                <span style={{ color: '#8b949e' }}>{'  '}{entry.line}</span>
+              </div>
+            );
+          }
+          if (entry.type === 'removed') {
+            return (
+              <div key={idx} style={{ ...baseRow, background: 'rgba(255,60,60,0.1)', borderLeft: '3px solid #f87171' }}>
+                <span style={{ ...numStyle, color: '#f87171' }}>{entry.origNum}</span>
+                <span style={{ color: '#f87171' }}>{'− '}{entry.line}</span>
+              </div>
+            );
+          }
+          if (entry.type === 'added') {
+            return (
+              <div key={idx} style={{ ...baseRow, background: 'rgba(40,220,120,0.08)', borderLeft: '3px solid #4ade80' }}>
+                <span style={{ ...numStyle, color: '#4ade80' }}>{entry.newNum}</span>
+                <span style={{ color: '#4ade80' }}>{'+ '}{entry.line}</span>
+              </div>
+            );
+          }
+          // changed — show both lines with word-level highlighting
           return (
             <React.Fragment key={idx}>
-              <div style={{ ...lineStyle('removed') }}>
-                <span style={numStyle}>{entry.lineNum}</span>
-                <span style={{ color: 'var(--danger)' }}>- {entry.original}</span>
+              <div style={{ ...baseRow, background: 'rgba(255,60,60,0.1)', borderLeft: '3px solid #f87171' }}>
+                <span style={{ ...numStyle, color: '#f87171' }}>{entry.origNum}</span>
+                <span style={{ color: '#f87171' }}>
+                  {'− '}
+                  <InlineWords a={entry.original} b={entry.improved} side="removed" />
+                </span>
               </div>
-              <div style={{ ...lineStyle('added') }}>
-                <span style={numStyle}>{entry.lineNum}</span>
-                <span style={{ color: 'var(--success)' }}>+ {entry.improved}</span>
+              <div style={{ ...baseRow, background: 'rgba(40,220,120,0.08)', borderLeft: '3px solid #4ade80' }}>
+                <span style={{ ...numStyle, color: '#4ade80' }}>{entry.newNum}</span>
+                <span style={{ color: '#4ade80' }}>
+                  {'+ '}
+                  <InlineWords a={entry.original} b={entry.improved} side="added" />
+                </span>
               </div>
             </React.Fragment>
           );
-        }
-        return (
-          <div key={idx} style={lineStyle(entry.type)}>
-            <span style={numStyle}>{entry.lineNum}</span>
-            <span style={{
-              color: entry.type === 'added'   ? 'var(--success)'
-                   : entry.type === 'removed' ? 'var(--danger)'
-                   : 'var(--code-text, #d4d4d4)',
-            }}>
-              {entry.type === 'added'   ? '+ ' : entry.type === 'removed' ? '- ' : '  '}
-              {entry.line}
-            </span>
-          </div>
-        );
-      })}
+        })}
+      </div>
     </div>
   );
 });
@@ -101,69 +206,136 @@ const DiffView = React.memo(({ original, improved }) => {
 DiffView.displayName = 'DiffView';
 
 // Memoized sub-components for better performance
+// View config: each tab has its own accent colour and panel style
+const VIEW_CONFIG = {
+  original: {
+    label: 'Original',
+    accent: 'var(--primary-container)',
+    badgeText: 'ORIGINAL',
+    badgeBg: 'var(--primary-light)',
+    badgeColor: 'var(--primary)',
+    panelBg: 'var(--surface-code)',
+    borderColor: 'color-mix(in srgb, var(--primary) 30%, transparent)',
+    headerBg: 'var(--primary-light)',
+    description: 'Your submitted code',
+  },
+  improved: {
+    label: 'Improved',
+    accent: 'var(--success)',
+    badgeText: 'AI IMPROVED',
+    badgeBg: 'var(--success-light)',
+    badgeColor: 'var(--success)',
+    panelBg: 'color-mix(in srgb, var(--surface-code) 92%, var(--success))',
+    borderColor: 'color-mix(in srgb, var(--success) 30%, transparent)',
+    headerBg: 'var(--success-light)',
+    description: 'AI-refactored version',
+  },
+  diff: {
+    label: 'Diff',
+    accent: 'var(--warning)',
+    badgeText: 'CHANGES',
+    badgeBg: 'var(--warning-light)',
+    badgeColor: 'var(--warning)',
+    panelBg: 'var(--surface-code)',
+    borderColor: 'color-mix(in srgb, var(--warning) 30%, transparent)',
+    headerBg: 'var(--warning-light)',
+    description: 'What the AI changed',
+  },
+};
+
 const CodeDisplay = React.memo(({ code, language, filename, readOnly, improvedCode }) => {
   const codeValue = useMemo(() => code || '', [code]);
-  const hasImproved = Boolean(improvedCode);
-  // 'original' | 'improved' | 'diff'
+  const hasImproved = Boolean(improvedCode) && (improvedCode || '').trim() !== codeValue.trim();
   const [codeView, setCodeView] = useState('original');
 
-  const tabBtn = (key, label) => (
-    <button
-      key={key}
-      onClick={() => setCodeView(key)}
-      style={{
-        padding: '4px 12px',
-        borderRadius: '6px',
-        border: codeView === key
-          ? '1px solid var(--primary)'
-          : '1px solid var(--border-color, rgba(255,255,255,0.12))',
-        background: codeView === key ? 'var(--primary)' : 'transparent',
-        color: codeView === key ? '#fff' : 'var(--text-muted)',
-        fontSize: '0.78rem',
-        fontWeight: 600,
-        cursor: 'pointer',
-        transition: 'all 0.15s',
-      }}
-    >
-      {label}
-    </button>
-  );
+  const cfg = VIEW_CONFIG[codeView];
+
+  const tabBtn = (key) => {
+    const c = VIEW_CONFIG[key];
+    const active = codeView === key;
+    return (
+      <button
+        key={key}
+        onClick={() => setCodeView(key)}
+        style={{
+          padding: '5px 14px',
+          borderRadius: 6,
+          border: active ? `1px solid ${c.accent}` : '1px solid rgba(255,255,255,0.1)',
+          background: active ? `${c.accent}22` : 'transparent',
+          color: active ? c.accent : 'var(--text-muted)',
+          fontSize: '0.78rem',
+          fontWeight: 700,
+          cursor: 'pointer',
+          transition: 'all 0.15s',
+          letterSpacing: '0.02em',
+        }}
+      >
+        {c.label}
+      </button>
+    );
+  };
 
   return (
-    <div className="paas-card mb-4">
-      <div className="pb-2">
+    <div className="paas-card mb-4" style={{ padding: 0, overflow: 'hidden', border: `1px solid ${cfg.borderColor}`, transition: 'border-color 0.25s' }}>
+
+      {/* Card header */}
+      <div style={{ padding: '12px 16px', background: cfg.headerBg, borderBottom: `1px solid ${cfg.borderColor}`, transition: 'background 0.25s' }}>
         <div className="d-flex align-items-center flex-wrap gap-2">
-          <div className="rounded-circle p-2 me-3 tone-surface-high">
-            <FaCode style={{ color: 'var(--primary)' }} />
+          <div className="rounded-circle d-flex align-items-center justify-content-center"
+            style={{ width: 30, height: 30, background: `${cfg.accent}22`, flexShrink: 0 }}>
+            <FaCode style={{ color: cfg.accent, fontSize: '0.8rem' }} />
           </div>
-          <h5 className="mb-0" style={{ color: 'var(--text-primary)' }}>Code Review</h5>
-          <span className="paas-badge paas-badge-info ms-2">
-            {language?.toUpperCase() || 'N/A'}
+          <h6 className="mb-0 fw-semibold" style={{ color: 'var(--text-primary)' }}>Code Review</h6>
+          <span style={{
+            padding: '2px 8px', borderRadius: 4, fontSize: '0.7rem', fontWeight: 700,
+            background: cfg.badgeBg, color: cfg.badgeColor, letterSpacing: '0.05em',
+          }}>
+            {language?.toUpperCase() || 'CODE'}
           </span>
 
-          {/* View toggle buttons — only shown when improved code exists */}
           {hasImproved && (
             <div className="d-flex gap-1 ms-auto">
-              {tabBtn('original', 'Original')}
-              {tabBtn('improved', 'Improved')}
-              {tabBtn('diff', 'Diff')}
+              {tabBtn('original')}
+              {tabBtn('improved')}
+              {tabBtn('diff')}
             </div>
           )}
         </div>
       </div>
-      <div>
-        <div className="paas-card mb-3 tone-surface-high" style={{ padding: 'var(--space-3)' }}>
-          <strong>File:</strong> {filename}
-        </div>
 
+      {/* View label banner */}
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        padding: '6px 16px', background: `${cfg.accent}11`,
+        borderBottom: `1px solid ${cfg.borderColor}`,
+        transition: 'background 0.25s',
+      }}>
+        <div className="d-flex align-items-center gap-2">
+          <span style={{
+            padding: '2px 8px', borderRadius: 3, fontSize: '0.68rem', fontWeight: 800,
+            background: cfg.badgeBg, color: cfg.badgeColor, letterSpacing: '0.08em',
+          }}>
+            {cfg.badgeText}
+          </span>
+          <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>{cfg.description}</span>
+        </div>
+        <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>{filename}</span>
+      </div>
+
+      {/* Code panel */}
+      <div style={{ background: cfg.panelBg, maxHeight: 520, overflowY: 'auto', overflowX: 'auto', transition: 'background 0.25s' }}>
         {codeView === 'diff' && hasImproved ? (
           <DiffView original={codeValue} improved={improvedCode} />
         ) : (
-          <div className="review-code-panel tone-surface-dim">
-            <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'var(--code-text, #d4d4d4)' }}>
-              <code>{codeView === 'improved' && hasImproved ? improvedCode : codeValue}</code>
-            </pre>
-          </div>
+          <pre style={{
+            margin: 0, padding: '16px 20px',
+            fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
+            fontSize: '0.82rem', lineHeight: 1.65,
+            whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+            color: codeView === 'improved' ? 'var(--success)' : 'var(--code-text)',
+          }}>
+            <code>{codeView === 'improved' && hasImproved ? improvedCode : codeValue}</code>
+          </pre>
         )}
       </div>
     </div>
@@ -490,7 +662,7 @@ ${filteredSuggestions.map((s, i) =>
           {/* Action Buttons */}
           <div className="paas-card">
             <div>
-              <div className="d-flex flex-wrap gap-3">
+              <div className="d-flex flex-wrap gap-3 mb-3">
                 <Button
                   className="paas-btn paas-btn-primary"
                   size="lg"
@@ -506,6 +678,17 @@ ${filteredSuggestions.map((s, i) =>
                   Submit Another Code
                 </Button>
               </div>
+              {/* CI/CD Badge section */}
+              {submission && (submission.id || submission._id) && (
+                <div style={{ borderTop: '1px solid var(--border)', paddingTop: '12px', marginTop: '4px' }}>
+                  <p className="text-muted mb-2" style={{ fontSize: '0.8rem' }}>
+                    <strong>CI/CD Badge</strong> — embed in your README:
+                  </p>
+                  <code style={{ fontSize: '0.75rem', background: 'var(--surface-dim)', padding: '6px 10px', borderRadius: '6px', display: 'block', wordBreak: 'break-all' }}>
+                    {`![Code Quality](${process.env.REACT_APP_API_URL || 'http://localhost:5000/api'}/badge/review/${submission.id || submission._id})`}
+                  </code>
+                </div>
+              )}
             </div>
           </div>
         </div>

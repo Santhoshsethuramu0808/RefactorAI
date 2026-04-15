@@ -644,7 +644,10 @@ class ReviewRepository(BaseRepository):
                 {
                     '$match': {
                         'user_id': user_id,
-                        'is_deleted': False
+                        '$or': [
+                            {'is_deleted': False},
+                            {'is_deleted': {'$exists': False}}
+                        ]
                     }
                 },
                 {
@@ -688,12 +691,27 @@ class ReviewRepository(BaseRepository):
                                             ]
                                         }
                                     },
+                                    'failedReviews': {
+                                        '$sum': {
+                                            '$cond': [
+                                                {'$eq': ['$status', 'failed']},
+                                                1,
+                                                0
+                                            ]
+                                        }
+                                    },
                                     'languages': {'$addToSet': '$language'},
                                     'avgScore': {
                                         '$avg': {
                                             '$ifNull': [
-                                                '$review_result.scorecard.code_quality',
-                                                '$scorecard.code_quality'
+                                                '$review_result.scorecard.overall_score',
+                                                {'$ifNull': [
+                                                    '$review_result.scorecard.code_quality',
+                                                    {'$ifNull': [
+                                                        '$scorecard.overall_score',
+                                                        '$scorecard.code_quality'
+                                                    ]}
+                                                ]}
                                             ]
                                         }
                                     }

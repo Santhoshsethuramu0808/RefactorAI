@@ -279,12 +279,104 @@ class CodeQualityPredictor:
         }
 
     def get_predictive_analytics(self, code: str) -> Dict[str, Any]:
-        """Get comprehensive predictive analytics for code"""
+        """
+        Get comprehensive predictive analytics using heuristics derived from
+        actual code features. The ML model is trained on synthetic data with
+        constant placeholders (test_coverage=0.5, code_age=30) which cause it
+        to always return extreme values (0% / 100). Heuristics give meaningful,
+        varied output that correlates with real code quality.
+        """
+        features = self.extract_code_features(code)
+
+        loc = features['lines_of_code']
+        complexity = features['cyclomatic_complexity']
+        num_funcs = features['num_functions']
+        comment_ratio = features['comment_ratio']      # 0..1
+        dup_ratio = features['duplicate_lines']         # 0..1
+        naming = features['naming_conventions']         # 0..1
+        has_error_handling = features['error_handling'] # 0 or 1
+        num_classes = features['num_classes']
+
+        # ── Bug Likelihood ─────────────────────────────────────────────
+        # High complexity → more bugs; no error handling → more bugs
+        # good naming and comments → fewer bugs
+        avg_complexity = complexity / max(num_funcs, 1)
+        complexity_penalty = min(avg_complexity / 20.0, 1.0)      # 0..1
+        dup_penalty = dup_ratio * 0.5
+        comment_bonus = comment_ratio * 0.3
+        naming_bonus = naming * 0.2
+        error_bonus = has_error_handling * 0.15
+        raw_bug = complexity_penalty + dup_penalty - comment_bonus - naming_bonus - error_bonus
+        bug_likelihood = round(max(5.0, min(95.0, raw_bug * 100)), 1)
+
+        # ── Maintainability ────────────────────────────────────────────
+        # Long functions + high complexity → hard to maintain
+        # Good comments + naming → easier to maintain
+        avg_func_len = loc / max(num_funcs, 1)
+        length_penalty = min(avg_func_len / 80.0, 1.0)
+        complexity_impact = min(complexity / (loc * 0.3 + 1), 1.0)
+        raw_maint = (
+            0.40 * naming +
+            0.25 * comment_ratio * 4 +   # scale 0..0.25 range up
+            0.20 * (1 - complexity_impact) +
+            0.10 * has_error_handling +
+            0.05 * (1 - dup_ratio)
+            - 0.15 * length_penalty
+        )
+        maintainability_score = round(max(10.0, min(98.0, raw_maint * 100)), 1)
+
+        if maintainability_score >= 80:
+            grade = 'A'
+        elif maintainability_score >= 65:
+            grade = 'B'
+        elif maintainability_score >= 50:
+            grade = 'C'
+        elif maintainability_score >= 35:
+            grade = 'D'
+        else:
+            grade = 'F'
+
+        # ── Technical Debt ─────────────────────────────────────────────
+        # Driven by duplication, complexity, and poor structure
+        raw_debt = (
+            0.35 * dup_ratio +
+            0.30 * complexity_impact +
+            0.20 * (1 - naming) +
+            0.15 * (1 - comment_ratio * 4)
+        )
+        tech_debt_ratio = round(max(2.0, min(90.0, raw_debt * 100)), 1)
+
+        if tech_debt_ratio >= 60:
+            debt_level = 'Critical'
+        elif tech_debt_ratio >= 40:
+            debt_level = 'High'
+        elif tech_debt_ratio >= 20:
+            debt_level = 'Medium'
+        else:
+            debt_level = 'Low'
+
+        if bug_likelihood >= 60:
+            risk_level = 'High'
+        elif bug_likelihood >= 30:
+            risk_level = 'Medium'
+        else:
+            risk_level = 'Low'
+
         return {
-            'bug_analysis': self.predict_bug_likelihood(code),
-            'maintainability_analysis': self.predict_maintainability(code),
-            'technical_debt_analysis': self.predict_technical_debt(code),
-            'code_metrics': self.extract_code_features(code)
+            'bug_analysis': {
+                'bug_likelihood': bug_likelihood / 100.0,
+                'risk_level': risk_level,
+            },
+            'maintainability_analysis': {
+                'maintainability_score': maintainability_score / 100.0,
+                'grade': grade,
+            },
+            'technical_debt_analysis': {
+                'technical_debt_ratio': tech_debt_ratio / 100.0,
+                'debt_level': debt_level,
+                'estimated_hours_to_fix': int(tech_debt_ratio / 100 * loc * 0.1),
+            },
+            'code_metrics': features,
         }
 
 

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import useDebounce from '../hooks/useDebounce';
 import { useNavigate } from 'react-router-dom';
 import { Button, Card, Alert, Row, Col, Badge, Table } from 'react-bootstrap';
 import { useNotifications } from '../components/NotificationSystem';
@@ -63,7 +64,7 @@ const MyTickets = () => {
 
   const getPriorityVariant = (priority) => {
     switch (priority) {
-      case 'critical':
+      case 'urgent':
         return 'danger';
       case 'high':
         return 'warning';
@@ -76,11 +77,18 @@ const MyTickets = () => {
     }
   };
 
-  const filteredTickets = tickets.filter(ticket =>
-    ticket.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    ticket.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    getCategoryLabel(ticket.category).toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const debouncedSearch = useDebounce(searchTerm, 300);
+
+  const filteredTickets = useMemo(() => {
+    const q = debouncedSearch.toLowerCase();
+    if (!q) return tickets;
+    const categoryLabels = { bug: 'Bug Report', feature_request: 'Feature Request', improvement: 'Improvement', security: 'Security', performance: 'Performance', usability: 'Usability', other: 'Other' };
+    return tickets.filter(ticket =>
+      ticket.title.toLowerCase().includes(q) ||
+      ticket.description.toLowerCase().includes(q) ||
+      (categoryLabels[ticket.category] || ticket.category).toLowerCase().includes(q)
+    );
+  }, [tickets, debouncedSearch]);
 
   if (loading) {
     return (

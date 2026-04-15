@@ -95,11 +95,15 @@ const Chat = () => {
                         key={index}
                         className={`py-3 ${message.type === 'user' ? 'text-end' : ''}`}
                       >
-                        <div className={`d-inline-block p-3 rounded ${
-                          message.type === 'user'
-                            ? 'bg-primary text-white'
-                            : 'bg-light border'
-                        }`} style={{ maxWidth: '85%' }}>
+                        <div
+                          className="d-inline-block p-3 rounded"
+                          style={{
+                            maxWidth: '85%',
+                            background: message.type === 'user' ? 'var(--primary)' : 'var(--surface-container-high)',
+                            color: message.type === 'user' ? 'var(--surface)' : 'var(--text-primary)',
+                            border: message.type === 'ai' ? '1px solid var(--outline-variant)' : 'none',
+                          }}
+                        >
                           <div className="d-flex align-items-center mb-1">
                             <strong>{message.type === 'user' ? 'You' : 'AI Assistant'}</strong>
                           </div>

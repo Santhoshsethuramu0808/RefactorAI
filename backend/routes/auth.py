@@ -1,5 +1,11 @@
 from flask import Blueprint, request, jsonify, Response
-from flask_jwt_extended import create_access_token, create_refresh_token, jwt_required, get_jwt_identity, get_jwt, set_refresh_cookies, unset_jwt_cookies
+from flask_jwt_extended import create_access_token, create_refresh_token, jwt_required, get_jwt_identity as _get_jwt_identity, get_jwt, set_refresh_cookies, unset_jwt_cookies
+
+
+def get_jwt_identity():
+    """Normalise JWT identity to a plain string regardless of token vintage."""
+    identity = _get_jwt_identity()
+    return identity['id'] if isinstance(identity, dict) else identity
 from datetime import timedelta, datetime, timezone
 import logging
 
@@ -22,7 +28,7 @@ from utils.mongodb_utils import (
     get_user_by_id, update_user,
     get_account_lockout, record_failed_login, clear_failed_logins,
 )
-from utils.email_service import send_password_reset_email, send_welcome_email, send_password_change_confirmation_email
+from utils.email_service import send_password_reset_email, send_password_change_confirmation_email
 from bson import ObjectId
 # Use enhanced CSRF protection middleware
 from middleware.csrf import CSRFProtection, generate_csrf_token_response, set_csrf_cookie
@@ -84,13 +90,19 @@ def register():
         # Use service layer for business logic
         result = auth_service.create(data)
 
-        # Send welcome email
+        # In-app welcome notification (no email quota used)
         try:
-            email = data.get('email', '')
-            first_name = data.get('first_name', '')
-            send_welcome_email(email, first_name)
-        except Exception as email_error:
-            print(f"Failed to send welcome email: {email_error}")
+            from utils.notifications import store_user_notification
+            new_user_id = result['data']['id']
+            first_name = data.get('first_name', 'there')
+            store_user_notification(
+                user_id=str(new_user_id),
+                title="Welcome to ReFactorAI!",
+                message=f"Hi {first_name}, your account is ready. Submit your first code review to get started.",
+                notification_type="welcome",
+            )
+        except Exception as notif_error:
+            print(f"Failed to store welcome notification: {notif_error}")
 
         return jsonify({
             'message': 'User registered successfully',
@@ -250,7 +262,8 @@ def update_profile():
     """
     try:
         current_user_id = get_jwt_identity()
-        data = request.get_json()
+        data = request.get_json() or {}
+        result = None
 
         # Handle password change separately if both passwords are provided
         if 'current_password' in data and 'new_password' in data:
@@ -259,7 +272,6 @@ def update_profile():
                 data['current_password'],
                 data['new_password']
             )
-            # Remove password fields from update data
             data.pop('current_password', None)
             data.pop('new_password', None)
 
@@ -269,7 +281,7 @@ def update_profile():
 
         return jsonify({
             'message': 'Profile updated successfully',
-            'user': result.get('data', {}) if 'result' in locals() else {}
+            'user': result.get('data', {}) if result else {}
         }), 200
 
     except AuthenticationError as e:

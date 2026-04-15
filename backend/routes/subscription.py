@@ -242,14 +242,16 @@ def mock_checkout():
         # Upgrade the subscription directly (no payment processing)
         result = SubscriptionService.upgrade_subscription(current_user_id, tier)
 
-        # Send upgrade confirmation email (best-effort)
+        # In-app upgrade confirmation (best-effort)
         try:
-            from utils.email_service import send_subscription_upgraded_email
-            from utils.mongodb_utils import get_user_by_id
-            user = get_user_by_id(current_user_id)
-            if user:
-                old_tier = result.get('previous_tier', 'free')
-                send_subscription_upgraded_email(user.email, old_tier, tier, user.first_name)
+            from utils.notifications import store_user_notification
+            old_tier = result.get('previous_tier', 'free')
+            store_user_notification(
+                user_id=str(current_user_id),
+                title="Subscription Upgraded",
+                message=f"Your plan has been upgraded from {old_tier.title()} to {tier.title()}. Enjoy your new features!",
+                notification_type="subscription_upgraded",
+            )
         except Exception:
             pass
 

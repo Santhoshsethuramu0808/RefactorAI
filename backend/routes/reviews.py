@@ -1,5 +1,11 @@
 from flask import Blueprint, request, jsonify, Response, stream_with_context
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity as _get_jwt_identity
+
+
+def get_jwt_identity():
+    """Normalise JWT identity to a plain string regardless of token format."""
+    identity = _get_jwt_identity()
+    return identity['id'] if isinstance(identity, dict) else identity
 from werkzeug.utils import secure_filename
 import os
 import logging
@@ -28,6 +34,27 @@ from middleware.csrf import csrf_protected
 
 reviews_bp = Blueprint('reviews_bp', __name__)
 logger = logging.getLogger("refactorai.reviews")
+
+
+def _get_user_id_from_request():
+    """
+    Return the current user ID from either:
+    1. JWT Bearer token (normal app flow), or
+    2. X-API-Key header (programmatic / CI-CD access).
+    Returns None if neither is present or valid.
+    """
+    from routes.api_keys import verify_api_key as _verify_api_key
+    from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
+
+    api_key_header = request.headers.get('X-API-Key', '').strip()
+    if api_key_header:
+        return _verify_api_key(api_key_header)
+
+    try:
+        verify_jwt_in_request()
+        return get_jwt_identity()
+    except Exception:
+        return None
 
 # Get service instance
 review_service = ServiceFactory.get_service('review')
@@ -65,16 +92,17 @@ def validate_file_size(file):
 
 
 @reviews_bp.route('/submit', methods=['POST'])
-@jwt_required()
-@csrf_protected
 def submit_code():
     """
     Submit code for review
     POST /api/reviews/submit
-    Supports both JSON and multipart/form-data (file upload)
+    Supports both JSON and multipart/form-data (file upload).
+    Auth: Bearer JWT token OR X-API-Key header.
     """
     try:
-        current_user_id = get_jwt_identity()
+        current_user_id = _get_user_id_from_request()
+        if not current_user_id:
+            return jsonify({'error': 'Authentication required. Provide a Bearer token or X-API-Key header.'}), 401
 
         # Check if request contains form data or JSON
         if request.is_json:
@@ -160,19 +188,22 @@ def submit_code():
         review_doc = create_code_review_document(current_user_id, review_data)
         review_id = str(review_doc['_id'])
 
-        # Send quota warning email at 80 % threshold (best-effort, non-blocking)
+        # In-app quota warning at 80 % threshold (best-effort, non-blocking)
         try:
             _used = quota_result.get('reviews_this_month', 0)
             _limit = quota_result.get('quota', 1)
             if _limit and (_used / _limit) >= 0.8:
-                from utils.mongodb_utils import get_user_by_id as _get_user
-                from utils.email_service import send_quota_warning_email
+                from utils.notifications import store_user_notification
                 from datetime import datetime, timezone, timedelta
-                _u = _get_user(current_user_id)
-                if _u:
-                    _now = datetime.now(timezone.utc)
-                    _reset = ((_now.replace(day=1) + timedelta(days=32)).replace(day=1)).strftime('%B 1, %Y')
-                    send_quota_warning_email(_u.email, _used, _limit, _reset, _u.first_name)
+                _now = datetime.now(timezone.utc)
+                _reset = ((_now.replace(day=1) + timedelta(days=32)).replace(day=1)).strftime('%B 1')
+                _pct = int((_used / _limit) * 100)
+                store_user_notification(
+                    user_id=str(current_user_id),
+                    title="Review Quota Warning",
+                    message=f"You've used {_used}/{_limit} reviews this month ({_pct}%). Quota resets on {_reset}.",
+                    notification_type="quota_warning",
+                )
         except Exception:
             pass
 
@@ -334,29 +365,10 @@ def stream_review(submission_id):
                     safe_chunk = chunk.replace('\n', '\\n')
                     yield f"data: {safe_chunk}\n\n"
             
-            # After streaming is done, process the full response
-            # We need to extract structured data similar to the non-streaming version
-            from utils.ai_review import (
-                extract_summary, extract_suggestions, extract_issues, 
-                extract_improved_code, generate_test_suggestions, 
-                calculate_overall_score, extract_scorecard, generate_detailed_explanations
-            )
-            
-            scorecard = extract_scorecard(full_response, code, language)
-            
-            final_result = {
-                "summary": extract_summary(full_response),
-                "aiSuggestions": extract_suggestions(full_response),
-                "issues": extract_issues(full_response),
-                "improvedCode": extract_improved_code(full_response, code),
-                "test_suggestions": generate_test_suggestions(code, language),
-                "overall_score": calculate_overall_score(full_response),
-                "ai_response": full_response,
-                "review_type": review_type,
-                "language": language,
-                "scorecard": scorecard,
-                "detailed_explanations": generate_detailed_explanations(full_response, code, language)
-            }
+            # After streaming is done, parse the full response with the same
+            # JSON-first logic used by the non-streaming path.
+            from utils.ai_review import _build_result
+            final_result = _build_result(full_response, code, language, review_type)
             
             # Save to database
             predictive_analytics = predictor.get_predictive_analytics(code)
@@ -486,14 +498,13 @@ def get_submission(submission_id):
         # Use service layer to get review
         review = review_service.get_by_id(submission_id)
 
-        # Check if user owns this review - use ObjectId comparison
+        # Check if user owns this review
         from bson import ObjectId
         try:
             review_user_id = review.get('user_id')
-            # Handle both string and ObjectId user_ids
             if isinstance(review_user_id, ObjectId):
                 review_user_id = str(review_user_id)
-            if review_user_id != current_user_id:
+            if str(review_user_id) != str(current_user_id):
                 return jsonify({'error': 'Unauthorized'}), 403
         except Exception:
             return jsonify({'error': 'Unauthorized'}), 403
@@ -588,14 +599,13 @@ def download_report(submission_id):
         # Use service layer to get review
         review = review_service.get_by_id(submission_id)
 
-        # Check if user owns this review - use ObjectId comparison
+        # Check if user owns this review
         from bson import ObjectId
         try:
             review_user_id = review.get('user_id')
-            # Handle both string and ObjectId user_ids
             if isinstance(review_user_id, ObjectId):
                 review_user_id = str(review_user_id)
-            if review_user_id != current_user_id:
+            if str(review_user_id) != str(current_user_id):
                 return jsonify({'error': 'Unauthorized'}), 403
         except Exception:
             return jsonify({'error': 'Unauthorized'}), 403

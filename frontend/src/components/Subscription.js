@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
 import { useNotifications } from './NotificationSystem';
 import Layout from './Layout';
 import api, { clearApiCache } from '../services/api';
@@ -22,12 +20,9 @@ import {
   Container,
   Row,
   Col,
-  Card,
   Button,
   Badge,
   Table,
-  ProgressBar,
-  Alert,
   Modal
 } from 'react-bootstrap';
 import { LoadingOverlay } from './loading';
@@ -78,7 +73,17 @@ const Subscription = () => {
     fetchSubscription();
     fetchPlans();
     fetchInvoices();
-  }, [fetchSubscription, fetchPlans, fetchInvoices]);
+
+    // Handle Stripe redirect result
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('checkout') === 'success') {
+      addNotification('Payment successful! Your plan has been upgraded.', 'success');
+      window.history.replaceState({}, '', '/subscription');
+    } else if (params.get('checkout') === 'cancelled') {
+      addNotification('Checkout cancelled. Your plan was not changed.', 'info');
+      window.history.replaceState({}, '', '/subscription');
+    }
+  }, [fetchSubscription, fetchPlans, fetchInvoices, addNotification]);
 
   const handleUpgrade = async (planName) => {
     setSelectedPlan(planName);
@@ -88,15 +93,24 @@ const Subscription = () => {
   const confirmUpgrade = async () => {
     setUpgrading(true);
     try {
-      await api.post('/subscription/upgrade', { plan_name: selectedPlan });
+      // Try Stripe checkout first
+      const res = await api.post('/subscription/checkout/create', { tier: selectedPlan });
 
-      // Clear cached subscription data so the refreshes below fetch fresh state
-      clearApiCache('/subscription/');
+      if (res.data.checkout_url) {
+        // Redirect to Stripe hosted checkout
+        window.location.href = res.data.checkout_url;
+        return; // page will navigate away
+      }
 
-      addNotification(`Successfully upgraded to ${selectedPlan}!`, 'success');
-      setShowUpgradeModal(false);
-      fetchSubscription();
-      fetchInvoices();
+      // Development/fallback mode — Stripe not configured, use direct upgrade
+      if (res.data.development_mode) {
+        await api.post('/subscription/upgrade', { plan_name: selectedPlan });
+        clearApiCache('/subscription/');
+        addNotification(`Upgraded to ${selectedPlan} (dev mode — no payment processed)`, 'info');
+        setShowUpgradeModal(false);
+        fetchSubscription();
+        fetchInvoices();
+      }
     } catch (error) {
       console.error('Error upgrading:', error);
       addNotification(error.response?.data?.error || error.response?.data?.message || 'Failed to upgrade subscription', 'danger');
@@ -133,11 +147,6 @@ const Subscription = () => {
       case 'pro': return <FaStar className="text-primary" />;
       default: return <FaTag className="text-muted" />;
     }
-  };
-
-  const getPlanBadge = (planName) => {
-    const variant = planName === 'premium' ? 'warning' : planName === 'pro' ? 'primary' : 'secondary';
-    return <Badge bg={variant} className="text-uppercase ms-2">{planName}</Badge>;
   };
 
   const getUsagePercentage = (used, limit) => {
@@ -206,7 +215,9 @@ const Subscription = () => {
                     <span className="text-muted fw-normal" style={{ fontSize: '0.9rem' }}>/month</span>
                   </h2>
                   <p className="text-muted small mt-2">
-                    Billed monthly. Auto-renews on {new Date(subscription.usage.last_reset).toLocaleDateString()}.
+                    {subscription.subscription.end_date
+                      ? <>Active until <strong>{new Date(subscription.subscription.end_date).toLocaleDateString()}</strong>.</>
+                      : 'Active plan.'}
                   </p>
                 </Col>
 
@@ -261,29 +272,6 @@ const Subscription = () => {
               </Row>
             </div>
 
-            {/* Plan Locked Alert */}
-            {subscription.subscription.plan_locked_until && (
-              <Alert
-                className="mb-5 d-flex align-items-center paas-animate-slide-in"
-                style={{
-                  background: 'var(--warning-light)',
-                  border: '1px solid rgba(245, 158, 11, 0.3)',
-                  color: '#b45309',
-                  borderRadius: 'var(--radius-md)'
-                }}
-              >
-                <div className="rounded-circle p-2 me-3" style={{ background: 'rgba(245, 158, 11, 0.2)' }}>
-                  <FaLock size={20} />
-                </div>
-                <div>
-                  <h6 className="fw-bold mb-1">Plan Configuration Locked</h6>
-                  <p className="mb-0" style={{ fontSize: '0.9rem' }}>
-                    You've already started a new billing cycle this month. You can switch to a different paid plan starting <strong className="fw-bold">{new Date(subscription.subscription.plan_locked_until).toLocaleDateString()}</strong>.
-                    Downgrades to the Free plan are always available.
-                  </p>
-                </div>
-              </Alert>
-            )}
 
             {/* Upgrade Plans Grid */}
             <div className="mb-5">
@@ -368,9 +356,9 @@ const Subscription = () => {
                           {isLocked ? (
                             <Button
                               variant="secondary"
-                              className="w-100 py-3 fw-bold bg-secondary border-0"
+                              className="w-100 py-3 fw-bold border-0"
                               disabled
-                              style={{ borderRadius: 'var(--radius-md)' }}
+                              style={{ borderRadius: 'var(--radius-md)', background: 'var(--surface-container-high)', color: 'var(--text-muted)' }}
                             >
                               <FaLock className="me-2" />
                               Available {new Date(subscription.subscription.plan_locked_until).toLocaleDateString([], { month: 'short', day: 'numeric' })}
@@ -401,7 +389,7 @@ const Subscription = () => {
               <h3 className="fw-bold mb-4 text-primary" style={{ fontFamily: 'var(--font-heading)' }}>Feature Comparison</h3>
               <div className="paas-card p-0 overflow-hidden">
                 <Table responsive hover className="mb-0" style={{ borderCollapse: 'collapse' }}>
-                  <thead className="bg-light border-bottom">
+                  <thead className="border-bottom" style={{ background: 'var(--surface-container-high)' }}>
                     <tr>
                       <th className="py-4 ps-4 border-end-0 bg-transparent text-muted text-uppercase" style={{ fontSize: '0.85rem' }}>Feature</th>
                       <th className="text-center py-4 bg-transparent text-primary fw-bold">Free</th>
@@ -470,7 +458,7 @@ const Subscription = () => {
                   </div>
                 ) : (
                   <Table responsive hover className="mb-0" style={{ borderCollapse: 'collapse' }}>
-                    <thead className="bg-light border-bottom">
+                    <thead className="border-bottom" style={{ background: 'var(--surface-container-high)' }}>
                       <tr>
                         <th className="py-3 ps-4 border-end-0 bg-transparent text-muted text-uppercase" style={{ fontSize: '0.85rem' }}>Invoice #</th>
                         <th className="py-3 bg-transparent text-muted text-uppercase" style={{ fontSize: '0.85rem' }}>Date</th>
@@ -549,7 +537,7 @@ const Subscription = () => {
                 <div className="d-flex align-items-start">
                   <FaStar className="me-2 mt-1 text-warning flex-shrink-0" />
                   <small className="text-muted">
-                    This is a simulated billing flow. In production, you would securely checkout via Stripe.
+                    You will be redirected to Stripe's secure checkout to complete payment.
                   </small>
                 </div>
               </div>

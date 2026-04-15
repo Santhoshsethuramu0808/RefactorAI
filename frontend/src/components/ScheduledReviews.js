@@ -8,7 +8,7 @@ import {
 } from 'react-icons/fa';
 import Layout from './Layout';
 import { useNotifications } from './NotificationSystem';
-import { schedulesAPI } from '../services/api';
+import { schedulesAPI, clearApiCache } from '../services/api';
 import { useNavigate } from 'react-router-dom';
 
 const FREQUENCIES = [
@@ -106,6 +106,7 @@ const ScheduledReviews = () => {
         addNotification('Schedule created', 'success');
       }
       setShowModal(false);
+      clearApiCache('/schedules/');
       fetchSchedules();
     } catch (err) {
       addNotification(err.response?.data?.error || 'Failed to save schedule', 'danger');
@@ -118,6 +119,7 @@ const ScheduledReviews = () => {
     setDeleting(id);
     try {
       await schedulesAPI.delete(id);
+      clearApiCache('/schedules/');
       setSchedules(prev => prev.filter(s => s.id !== id));
       addNotification('Schedule deleted', 'info');
     } catch {

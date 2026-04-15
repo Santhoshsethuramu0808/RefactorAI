@@ -125,15 +125,14 @@ class SubscriptionService:
 
         now = datetime.now(timezone.utc)
         plan_locked_until = None
-        
+
         if subscription and user.subscription_tier != SubscriptionTier.FREE:
-            start_date = subscription.get('start_date')
-            if start_date:
-                if start_date.tzinfo is None:
-                    start_date = start_date.replace(tzinfo=timezone.utc)
-                if start_date.year == now.year and start_date.month == now.month:
-                    next_month = (start_date.replace(day=1) + timedelta(days=32)).replace(day=1)
-                    plan_locked_until = next_month.isoformat()
+            end_date = subscription.get('end_date')
+            if end_date:
+                if end_date.tzinfo is None:
+                    end_date = end_date.replace(tzinfo=timezone.utc)
+                if end_date > now:
+                    plan_locked_until = end_date.isoformat()
 
         def _dt(val):
             """Convert datetime to ISO string; return None if falsy."""
@@ -188,22 +187,24 @@ class SubscriptionService:
 
         current_plan = getattr(user, 'subscription_tier', SubscriptionTier.FREE)
         
-        # Check month-lock rule
+        # Check billing-cycle lock: paid→paid switches are locked until current subscription's end_date
         if current_plan != SubscriptionTier.FREE and plan_name != SubscriptionTier.FREE and current_plan != plan_name:
             active_sub = get_subscriptions_collection().find_one({
                 'user_id': ObjectId(user_id) if isinstance(user_id, str) else user_id,
                 'status': 'active'
             }, sort=[('created_at', -1)])
-            
-            if active_sub and 'start_date' in active_sub:
+
+            if active_sub and 'end_date' in active_sub:
                 now = datetime.now(timezone.utc)
-                start_date = active_sub['start_date']
-                if start_date.tzinfo is None:
-                    start_date = start_date.replace(tzinfo=timezone.utc)
-                    
-                if start_date.year == now.year and start_date.month == now.month:
-                    next_month = (start_date.replace(day=1) + timedelta(days=32)).replace(day=1)
-                    raise ValidationError(f'Plan changes are locked until {next_month.strftime("%b 1, %Y")} for your current billing cycle.')
+                end_date = active_sub['end_date']
+                if end_date.tzinfo is None:
+                    end_date = end_date.replace(tzinfo=timezone.utc)
+
+                if end_date > now:
+                    raise ValidationError(
+                        f'Plan changes are locked until {end_date.strftime("%b %d, %Y")} '
+                        f'when your current billing cycle ends.'
+                    )
 
         plan = SubscriptionPlan.get_plan(plan_name)
 
@@ -213,10 +214,10 @@ class SubscriptionService:
             log_subscription_action(user_id, AuditAction.SUBSCRIPTION_DOWNGRADE, None, {'to': 'free'})
             return cls.get_current_subscription(user_id)
 
-        # Calculate billing period
+        # Calculate billing period — starts NOW, runs for 30 days
         now = datetime.now(timezone.utc)
-        start_date = now.replace(day=1)  # First day of current month
-        end_date = (start_date + timedelta(days=32)).replace(day=1) - timedelta(seconds=1)  # Last day of month
+        start_date = now
+        end_date = now + timedelta(days=30)
 
         # Create subscription record
         subscription_data = {

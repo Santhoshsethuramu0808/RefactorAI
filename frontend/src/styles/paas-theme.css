@@ -115,7 +115,8 @@ body {
 }
 
 .paas-root {
-  min-height: 100vh;
+  height: 100%;
+  overflow: hidden;
   color: var(--text-primary);
   background: var(--surface);
 }
@@ -134,7 +135,8 @@ body {
 .paas-app-grid {
   display: flex;
   width: 100%;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
 }
 
 .paas-navigation {
@@ -142,8 +144,6 @@ body {
   flex-shrink: 0;
   z-index: 1000;
   height: 100vh;
-  position: sticky;
-  top: 0;
   transition: width var(--transition-base);
   background: linear-gradient(180deg, var(--surface-container-low) 0%, color-mix(in srgb, var(--surface-container-low) 86%, #000 14%) 100%);
 }
@@ -165,25 +165,30 @@ body {
 .paas-viewport {
   flex: 1;
   min-width: 0;
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
+  scroll-behavior: smooth;
 }
 
 .paas-top-bar {
   height: 64px;
+  flex-shrink: 0;
   position: sticky;
   top: 0;
-  z-index: 999;
+  z-index: 100;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low) 90%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 12%, transparent);
 }
 
 .paas-content-surface {
   flex: 1;
-  padding: var(--space-5) var(--space-6);
+  padding: var(--space-4) var(--space-5);
   background: var(--surface-container-low);
-  min-height: calc(100vh - 104px);
 }
 
 .paas-micro-footer {
@@ -202,19 +207,20 @@ body {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  padding: var(--space-4);
+  padding: var(--space-3) var(--space-3) var(--space-4);
   background: transparent;
   transition: transform var(--transition-base);
+  overflow: hidden;
 }
 
 .paas-sidebar-brand {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-4);
-  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  margin-bottom: var(--space-2);
   background: color-mix(in srgb, var(--surface-container-highest) 70%, transparent);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
 }
 
 .paas-sidebar-brand-icon {
@@ -232,10 +238,12 @@ body {
 .paas-sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 2px;
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--outline-variant) 30%, transparent) transparent;
 }
 
 .paas-nav-item {
@@ -243,18 +251,19 @@ body {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: 0.5rem var(--space-3);
+  gap: var(--space-2);
+  padding: 0.375rem var(--space-3);
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 0.8125rem;
+  font-size: 0.8rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--transition-base);
+  transition: all var(--transition-fast);
   text-align: left;
   letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .paas-nav-item:hover {
@@ -284,13 +293,13 @@ body {
 }
 
 .paas-nav-icon {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   background: color-mix(in srgb, var(--surface-container-high) 74%, transparent);
   flex-shrink: 0;
 }
@@ -307,14 +316,10 @@ body {
 
 /* Header */
 .paas-header {
-  position: fixed;
-  top: 0;
-  right: 0;
   height: 64px;
+  width: 100%;
   display: flex;
   align-items: center;
-  z-index: 999;
-  transition: left var(--transition-base);
 }
 
 .paas-header-brand,
@@ -324,12 +329,12 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ── Standardized heading scale (PaaS app, not landing page) ── */
-h1 { font-size: 1.625rem; font-weight: 700; line-height: 1.3; }
-h2 { font-size: 1.375rem; font-weight: 700; line-height: 1.35; }
-h3 { font-size: 1.125rem; font-weight: 600; line-height: 1.4; }
-h4 { font-size: 1rem;     font-weight: 600; line-height: 1.45; }
-h5 { font-size: 0.9375rem; font-weight: 600; line-height: 1.5; }
-h6 { font-size: 0.875rem;  font-weight: 600; line-height: 1.5; }
+h1 { font-size: 1.375rem; font-weight: 700; line-height: 1.3; }
+h2 { font-size: 1.175rem; font-weight: 700; line-height: 1.35; }
+h3 { font-size: 1.0rem;   font-weight: 600; line-height: 1.4; }
+h4 { font-size: 0.9375rem; font-weight: 600; line-height: 1.45; }
+h5 { font-size: 0.875rem;  font-weight: 600; line-height: 1.5; }
+h6 { font-size: 0.8125rem; font-weight: 600; line-height: 1.5; }
 
 .paas-header-brand {
   background: var(--gradient-primary);
@@ -344,14 +349,14 @@ h6 { font-size: 0.875rem;  font-weight: 600; line-height: 1.5; }
 .dropdown-menu,
 .modal-content {
   background: color-mix(in srgb, var(--surface-container-highest) 82%, transparent) !important;
-  border: 1px solid color-mix(in srgb, var(--outline-variant) 15%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 28%, transparent) !important;
   border-radius: var(--radius-lg) !important;
   color: var(--text-primary);
-  box-shadow: var(--shadow-md);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.18), 0 8px 24px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.05) !important;
 }
 
 .paas-card {
-  padding: var(--space-6);
+  padding: var(--space-4) var(--space-5);
 }
 
 .tone-surface-dim {
@@ -411,17 +416,22 @@ h6 { font-size: 0.875rem;  font-weight: 600; line-height: 1.5; }
 }
 
 .page-hero {
-  padding: var(--space-5) 0 var(--space-4);
-  margin-bottom: var(--space-5);
+  padding: var(--space-4) 0 var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
 .paas-stat-card {
   position: relative;
-  padding: var(--space-5);
+  padding: var(--space-4);
   border-radius: var(--radius-lg);
   background: linear-gradient(160deg, color-mix(in srgb, var(--surface-container-highest) 88%, transparent) 0%, color-mix(in srgb, var(--surface-container-low) 92%, transparent) 100%);
-  border: 1px solid color-mix(in srgb, var(--outline-variant) 15%, transparent);
-  box-shadow: var(--shadow-sm);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 28%, transparent);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.2), 0 1px 0 rgba(255,255,255,0.05) inset;
+  transition: box-shadow var(--transition-fast), transform var(--transition-fast);
+}
+.paas-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
 }
 
 .paas-stat-card::before {
@@ -439,21 +449,21 @@ h6 { font-size: 0.875rem;  font-weight: 600; line-height: 1.5; }
 }
 
 .paas-stat-icon {
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.125rem;
-  margin-bottom: var(--space-3);
+  font-size: 0.9rem;
+  margin-bottom: var(--space-2);
   background: var(--gradient-primary);
   color: #0e1430;
   flex-shrink: 0;
 }
 
 .paas-stat-value {
-  font-size: 1.875rem;
+  font-size: 1.5rem;
   font-family: var(--font-heading);
   font-weight: 700;
   line-height: 1.2;
@@ -603,6 +613,242 @@ pre,
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
 }
+
+/* ── Bootstrap component theme overrides ── */
+
+/* Tables */
+.table {
+  color: var(--text-primary) !important;
+  border-color: color-mix(in srgb, var(--outline-variant) 18%, transparent) !important;
+  font-size: 0.875rem;
+}
+.table thead th {
+  color: var(--text-muted) !important;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: color-mix(in srgb, var(--surface-container-high) 60%, transparent) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 20%, transparent) !important;
+  padding: 0.625rem 0.875rem;
+}
+.table tbody td {
+  background: transparent !important;
+  border-color: color-mix(in srgb, var(--outline-variant) 10%, transparent) !important;
+  padding: 0.625rem 0.875rem;
+  vertical-align: middle;
+}
+.table-hover tbody tr:hover td {
+  background: color-mix(in srgb, var(--surface-container-highest) 45%, transparent) !important;
+}
+.table-striped tbody tr:nth-of-type(odd) td {
+  background: color-mix(in srgb, var(--surface-container-high) 20%, transparent) !important;
+}
+
+/* Card internals */
+.card-header {
+  background: color-mix(in srgb, var(--surface-container-high) 55%, transparent) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 15%, transparent) !important;
+  color: var(--text-primary) !important;
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 0.75rem 1rem;
+}
+.card-body {
+  color: var(--text-primary) !important;
+  padding: 1rem !important;
+}
+.card-footer {
+  background: color-mix(in srgb, var(--surface-container-high) 40%, transparent) !important;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 15%, transparent) !important;
+  color: var(--text-secondary) !important;
+  padding: 0.625rem 1rem;
+}
+
+/* List groups */
+.list-group-item {
+  background: transparent !important;
+  border-color: color-mix(in srgb, var(--outline-variant) 15%, transparent) !important;
+  color: var(--text-primary) !important;
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+}
+.list-group-item:hover {
+  background: color-mix(in srgb, var(--surface-container-highest) 45%, transparent) !important;
+}
+.list-group-item.active {
+  background: color-mix(in srgb, var(--primary) 16%, transparent) !important;
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent) !important;
+  color: var(--primary) !important;
+}
+
+/* Modals */
+.modal-header {
+  background: color-mix(in srgb, var(--surface-container-high) 55%, transparent) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 15%, transparent) !important;
+  color: var(--text-primary) !important;
+  padding: 1rem;
+}
+.modal-body {
+  color: var(--text-primary) !important;
+  padding: 1.25rem 1rem;
+}
+.modal-footer {
+  background: color-mix(in srgb, var(--surface-container-high) 40%, transparent) !important;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 15%, transparent) !important;
+  padding: 0.75rem 1rem;
+}
+.btn-close {
+  filter: invert(1) grayscale(1) brightness(1.5) !important;
+  opacity: 0.7;
+}
+
+/* Nav tabs */
+.nav-tabs {
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 18%, transparent) !important;
+}
+.nav-tabs .nav-link {
+  color: var(--text-muted) !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  font-size: 0.875rem;
+  font-weight: 500;
+  padding: 0.5rem 1rem;
+  transition: all var(--transition-fast);
+}
+.nav-tabs .nav-link:hover {
+  color: var(--text-primary) !important;
+  background: transparent !important;
+}
+.nav-tabs .nav-link.active {
+  color: var(--primary) !important;
+  background: transparent !important;
+  border-bottom-color: var(--primary) !important;
+}
+
+/* Alerts */
+.alert {
+  border-radius: var(--radius-md) !important;
+  border-width: 1px !important;
+  font-size: 0.875rem;
+  padding: 0.75rem 1rem;
+}
+.alert-info    { background: color-mix(in srgb, var(--info) 10%, transparent) !important; border-color: color-mix(in srgb, var(--info) 25%, transparent) !important; color: var(--info) !important; }
+.alert-success { background: color-mix(in srgb, var(--success) 10%, transparent) !important; border-color: color-mix(in srgb, var(--success) 25%, transparent) !important; color: var(--success) !important; }
+.alert-warning { background: color-mix(in srgb, var(--warning) 10%, transparent) !important; border-color: color-mix(in srgb, var(--warning) 25%, transparent) !important; color: var(--warning) !important; }
+.alert-danger  { background: color-mix(in srgb, var(--danger) 10%, transparent) !important; border-color: color-mix(in srgb, var(--danger) 25%, transparent) !important; color: var(--danger) !important; }
+
+/* Bootstrap badge override */
+.badge {
+  font-size: 0.7rem !important;
+  font-weight: 600 !important;
+  padding: 0.3em 0.6em !important;
+  border-radius: var(--radius-full) !important;
+}
+.badge.bg-primary   { background: color-mix(in srgb, var(--primary) 18%, transparent) !important; color: var(--primary) !important; }
+.badge.bg-success   { background: color-mix(in srgb, var(--success) 18%, transparent) !important; color: var(--success) !important; }
+.badge.bg-warning   { background: color-mix(in srgb, var(--warning) 18%, transparent) !important; color: var(--warning) !important; }
+.badge.bg-danger    { background: color-mix(in srgb, var(--danger) 18%, transparent) !important; color: var(--danger) !important; }
+.badge.bg-info      { background: color-mix(in srgb, var(--info) 18%, transparent) !important; color: var(--info) !important; }
+.badge.bg-secondary { background: color-mix(in srgb, var(--outline-variant) 30%, transparent) !important; color: var(--text-secondary) !important; }
+
+/* Pagination */
+.page-link {
+  background: color-mix(in srgb, var(--surface-container-high) 60%, transparent) !important;
+  border-color: color-mix(in srgb, var(--outline-variant) 18%, transparent) !important;
+  color: var(--text-secondary) !important;
+  font-size: 0.875rem;
+}
+.page-link:hover { background: color-mix(in srgb, var(--primary) 14%, transparent) !important; color: var(--primary) !important; }
+.page-item.active .page-link { background: var(--primary) !important; border-color: var(--primary) !important; color: #0c1230 !important; }
+.page-item.disabled .page-link { opacity: 0.4; }
+
+/* Scrollbars (Webkit) */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--outline-variant) 35%, transparent); border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--outline-variant) 55%, transparent); }
+
+/* Card interactive hover */
+.paas-card:not(.no-hover) {
+  transition: box-shadow var(--transition-fast), transform var(--transition-fast);
+}
+.paas-card:not(.no-hover):hover {
+  box-shadow: var(--shadow-md);
+}
+
+/* Tighter spacing utilities (override Bootstrap mb-5 = 3rem bloat) */
+.mb-5 { margin-bottom: 2rem !important; }
+.py-5 { padding-top: 2rem !important; padding-bottom: 2rem !important; }
+.py-4 { padding-top: 1.25rem !important; padding-bottom: 1.25rem !important; }
+
+/* Form groups consistent spacing */
+.mb-3 { margin-bottom: 0.875rem !important; }
+
+/* Outline buttons */
+.btn-outline-primary { color: var(--primary) !important; border-color: color-mix(in srgb, var(--primary) 40%, transparent) !important; background: transparent !important; }
+.btn-outline-primary:hover { background: color-mix(in srgb, var(--primary) 12%, transparent) !important; }
+.btn-outline-secondary { color: var(--text-secondary) !important; border-color: color-mix(in srgb, var(--outline-variant) 35%, transparent) !important; background: transparent !important; }
+.btn-outline-secondary:hover { background: color-mix(in srgb, var(--surface-container-highest) 55%, transparent) !important; color: var(--text-primary) !important; }
+.btn-outline-danger { color: var(--danger) !important; border-color: color-mix(in srgb, var(--danger) 40%, transparent) !important; background: transparent !important; }
+.btn-outline-danger:hover { background: color-mix(in srgb, var(--danger) 12%, transparent) !important; }
+.btn-outline-success { color: var(--success) !important; border-color: color-mix(in srgb, var(--success) 40%, transparent) !important; background: transparent !important; }
+.btn-outline-success:hover { background: color-mix(in srgb, var(--success) 12%, transparent) !important; }
+
+/* btn-sm sizing */
+.btn-sm { font-size: 0.8rem !important; padding: 0.3rem 0.75rem !important; }
+.btn-lg { font-size: 0.9375rem !important; }
+
+/* Progress bars */
+.progress {
+  background: color-mix(in srgb, var(--surface-container-high) 70%, transparent) !important;
+  border-radius: var(--radius-full) !important;
+  height: 6px !important;
+}
+.progress-bar {
+  border-radius: var(--radius-full) !important;
+}
+
+/* Accordion */
+.accordion-item {
+  background: transparent !important;
+  border-color: color-mix(in srgb, var(--outline-variant) 15%, transparent) !important;
+}
+.accordion-button {
+  background: color-mix(in srgb, var(--surface-container-high) 55%, transparent) !important;
+  color: var(--text-primary) !important;
+  font-size: 0.9rem;
+  font-weight: 500;
+  box-shadow: none !important;
+}
+.accordion-button:not(.collapsed) {
+  color: var(--primary) !important;
+  background: color-mix(in srgb, var(--primary) 10%, transparent) !important;
+}
+.accordion-body {
+  color: var(--text-secondary) !important;
+  font-size: 0.875rem;
+  padding: 0.875rem 1rem;
+}
+
+/* Horizontal rule */
+hr { border-color: color-mix(in srgb, var(--outline-variant) 18%, transparent) !important; opacity: 1 !important; margin: 1rem 0; }
+
+/* Dropdown item */
+.dropdown-item {
+  color: var(--text-primary) !important;
+  font-size: 0.875rem;
+  padding: 0.45rem 1rem;
+  border-radius: var(--radius-sm);
+  transition: background var(--transition-fast);
+}
+.dropdown-item:hover, .dropdown-item:focus {
+  background: color-mix(in srgb, var(--surface-container-highest) 60%, transparent) !important;
+  color: var(--text-primary) !important;
+}
+.dropdown-item.text-danger { color: var(--danger) !important; }
+.dropdown-divider { border-color: color-mix(in srgb, var(--outline-variant) 18%, transparent) !important; margin: 0.25rem 0; }
 
 /* subtle entrance */
 @keyframes fadeIn {
@@ -1414,4 +1660,147 @@ pre,
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-top: var(--space-1);
+}
+
+/* ============================================================
+   UI OVERHAUL — scroll fix, tooltips, mobile nav, focus rings
+   ============================================================ */
+
+/* ── Ensure paas-viewport is the ONLY scrolling container ─── */
+.paas-viewport {
+  scroll-behavior: smooth;
+  /* overscroll bounce only on this pane */
+  overscroll-behavior: contain;
+}
+
+/* ── Collapsed sidebar tooltip hint ──────────────────────── */
+/* Native browser tooltip (title attr) is used on collapsed items.
+   Add a visual pip so users know items are clickable */
+.paas-sidebar.collapsed .paas-nav-item {
+  justify-content: center;
+  padding: 0.45rem 0;
+}
+
+.paas-sidebar.collapsed .paas-nav-item:hover .paas-nav-icon {
+  transform: scale(1.15);
+  transition: transform var(--transition-fast);
+}
+
+/* ── Focus rings — consistent across all interactive elements */
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 70%, transparent);
+  outline-offset: 2px;
+}
+
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ── Header page title ───────────────────────────────────── */
+.paas-top-bar h1 {
+  font-family: var(--font-heading);
+  letter-spacing: -0.02em;
+}
+
+/* ── Mobile bottom navigation ───────────────────────────── */
+@media (max-width: 992px) {
+  .paas-viewport {
+    padding-bottom: 64px; /* make room for bottom bar */
+  }
+
+  .paas-mobile-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 60px;
+    background: color-mix(in srgb, var(--surface-container) 96%, transparent);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid color-mix(in srgb, var(--outline-variant) 25%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    z-index: 1050;
+    box-shadow: 0 -4px 24px rgba(0,0,0,0.18);
+  }
+
+  .paas-mobile-nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 12px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.62rem;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    transition: color var(--transition-fast);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    min-width: 52px;
+  }
+
+  .paas-mobile-nav-item svg {
+    font-size: 1.1rem;
+  }
+
+  .paas-mobile-nav-item.active {
+    color: var(--primary);
+  }
+
+  .paas-mobile-nav-item.active svg {
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--primary) 60%, transparent));
+  }
+}
+
+@media (min-width: 993px) {
+  .paas-mobile-nav {
+    display: none;
+  }
+}
+
+/* ── Notification toast — always fixed, above everything ── */
+.toast-container {
+  position: fixed !important;
+  top: 72px !important;  /* below the header */
+  right: 16px !important;
+  z-index: 9999 !important;
+}
+
+/* ── Stronger hover state on rows/cards ─────────────────── */
+.paas-card:not(.no-hover):hover {
+  border-color: color-mix(in srgb, var(--outline-variant) 45%, transparent) !important;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.25), 0 1px 0 rgba(255,255,255,0.06) inset !important;
+}
+
+/* ── Light theme card adjustments ────────────────────────── */
+[data-theme='light'] .paas-card,
+[data-theme='light'] .card {
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.06) !important;
+  border-color: rgba(0,0,0,0.1) !important;
+}
+
+[data-theme='light'] .paas-stat-card {
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.06) !important;
+}
+
+/* ── Consistent button focus ─────────────────────────────── */
+.btn:focus-visible,
+.paas-btn:focus-visible,
+.paas-nav-item:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 70%, transparent) !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
+}
+
+/* ── Remove double loading indicators ───────────────────── */
+/* LoadingOverlay on top of skeleton = hidden by skeleton itself */
+.loading-overlay + .skeleton-container {
+  visibility: hidden;
 }

@@ -3,15 +3,17 @@ import { Row, Col, Card, Button, Table, Badge, Alert } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
 import { useOffline } from '../hooks/useOffline';
 import Layout from './Layout';
-import { FaCloud, FaCloudDownloadAlt, FaSync, FaTrash, FaDatabase, FaInfoCircle } from 'react-icons/fa';
+import { FaCloud, FaCloudDownloadAlt, FaSync, FaTrash, FaDatabase, FaInfoCircle, FaCheckCircle } from 'react-icons/fa';
 import { formatDateOnlyToIST } from '../utils/dateUtils';
+import { syncAPI } from '../services/api';
 
 const OfflineDashboard = () => {
-  const { 
-    getOfflineSubmissions, 
-    getOfflineReviews, 
-    clearAll, 
-    getStorageInfo, 
+  const {
+    getOfflineSubmissions,
+    getOfflineReviews,
+    clearAll,
+    clearSubmission,
+    getStorageInfo,
     isOnline,
     status
   } = useOffline();
@@ -20,6 +22,7 @@ const OfflineDashboard = () => {
   const [reviews, setReviews] = useState([]);
   const [storageInfo, setStorageInfo] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [syncResult, setSyncResult] = useState(null);
   const navigate = useNavigate();
 
   const loadOfflineData = React.useCallback(() => {
@@ -33,11 +36,30 @@ const OfflineDashboard = () => {
   }, [loadOfflineData]);
 
   const handleSync = async () => {
+    if (submissions.length === 0) return;
     setRefreshing(true);
+    setSyncResult(null);
     try {
-      // In a real implementation, this would sync with the server
-      // For now, just show a message
-      alert('In a real implementation, this would sync your offline data with the server when online.');
+      const payload = submissions.map(s => ({
+        offline_id: s.id,
+        title: s.title || 'Offline Submission',
+        code: s.code || '',
+        language: s.language || 'python',
+        review_type: s.reviewType || 'quick',
+      }));
+
+      const res = await syncAPI.batch(payload);
+      const { synced = [], failed = [] } = res.data;
+
+      // Remove successfully synced items from local storage
+      synced.forEach(({ offline_id }) => {
+        try { clearSubmission(offline_id); } catch (_) {}
+      });
+
+      setSyncResult({ synced: synced.length, failed: failed.length });
+      loadOfflineData();
+    } catch (err) {
+      setSyncResult({ error: err.response?.data?.error || 'Sync failed. Please try again.' });
     } finally {
       setRefreshing(false);
     }
@@ -67,7 +89,26 @@ const OfflineDashboard = () => {
       {status === 'online' && (
         <Alert variant="info">
           <FaInfoCircle className="me-2" />
-          You are currently online. Any offline data will be synced automatically.
+          You are currently online. Use "Sync Now" to upload your offline submissions.
+        </Alert>
+      )}
+
+      {syncResult && !syncResult.error && (
+        <Alert variant="success" onClose={() => setSyncResult(null)} dismissible>
+          <FaCheckCircle className="me-2" />
+          Synced {syncResult.synced} submission(s) successfully.
+          {syncResult.failed > 0 && ` ${syncResult.failed} failed.`}
+          {syncResult.synced > 0 && (
+            <Button variant="link" size="sm" className="ms-2 p-0" onClick={() => navigate('/review-history')}>
+              View results →
+            </Button>
+          )}
+        </Alert>
+      )}
+
+      {syncResult?.error && (
+        <Alert variant="danger" onClose={() => setSyncResult(null)} dismissible>
+          {syncResult.error}
         </Alert>
       )}
 

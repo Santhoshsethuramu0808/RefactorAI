@@ -16,6 +16,7 @@ const Profile = () => {
   });
 
   const [editMode, setEditMode] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('info'); // 'success', 'danger', or 'info'
 
@@ -40,20 +41,23 @@ const Profile = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setMessage('');
 
     try {
-      // Send data in snake_case format to match backend expectations
       await updateProfile({
         first_name: formData.firstName,
         last_name: formData.lastName
       });
-
       setMessage('Profile updated successfully!');
       setMessageType('success');
       setEditMode(false);
     } catch (error) {
       setMessage(error.response?.data?.error || 'Failed to update profile');
       setMessageType('danger');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -197,9 +201,10 @@ const Profile = () => {
                           type="submit"
                           variant="primary"
                           className="rounded-pill px-4 d-flex align-items-center"
+                          disabled={saving}
                         >
                           <FaSave className="me-2" />
-                          Save Changes
+                          {saving ? 'Saving...' : 'Save Changes'}
                         </Button>
                       </>
                     )}

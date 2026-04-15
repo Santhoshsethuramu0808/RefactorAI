@@ -289,6 +289,8 @@ export const teamAPI = {
   deleteTeam: (teamId) => api.delete(`/teams/${teamId}`),
   addTeamMember: (teamId, memberData) => api.post(`/teams/${teamId}/members`, memberData),
   removeTeamMember: (teamId, userId) => api.delete(`/teams/${teamId}/members/${userId}`),
+  leaveTeam: (teamId) => api.post(`/teams/${teamId}/leave`),
+  getTeamReviews: (teamId) => api.get(`/teams/${teamId}/reviews`),
 };
 
 // Admin API calls
@@ -374,6 +376,11 @@ export const schedulesAPI = {
   runNow: (id) => api.post(`/schedules/${id}/run`),
 };
 
+// Offline Sync API
+export const syncAPI = {
+  batch: (submissions) => api.post('/sync/batch', { submissions }),
+};
+
 // Review Comments API
 export const commentsAPI = {
   list: (reviewId) => api.get(`/comments/${reviewId}`),
@@ -390,6 +397,30 @@ export const prAssignmentAPI = {
   updateRule: (id, data) => api.put(`/pr-assignment/rules/${id}`, data),
   deleteRule: (id) => api.delete(`/pr-assignment/rules/${id}`),
   preview: (filePaths) => api.post('/pr-assignment/preview', { file_paths: filePaths }),
+};
+
+// API Keys
+export const apiKeysAPI = {
+  list: () => api.get('/api-keys'),
+  create: (name) => api.post('/api-keys', { name }),
+  revoke: (id) => api.delete(`/api-keys/${id}`),
+};
+
+// Bulk Review
+export const bulkReviewAPI = {
+  upload: (formData) => api.post('/bulk-review/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  }),
+};
+
+// Badge URL helper (public, no auth)
+export const badgeAPI = {
+  reviewBadgeUrl: (reviewId) => `${api.defaults.baseURL}/badge/review/${reviewId}`,
+};
+
+// Team invites
+export const teamInviteAPI = {
+  invite: (teamId, email, role = 'member') => api.post(`/teams/${teamId}/invite`, { email, role }),
 };
 
 export default api;

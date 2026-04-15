@@ -90,6 +90,10 @@ const ProjectManagement = lazy(() => import('./components/ProjectManagement'));
 const ProjectDetail = lazy(() => import('./components/ProjectDetail'));
 const ScheduledReviews = lazy(() => import('./components/ScheduledReviews'));
 const PRAssignment = lazy(() => import('./components/PRAssignment'));
+const LandingPage = lazy(() => import('./components/LandingPage'));
+const ApiKeys = lazy(() => import('./components/ApiKeys'));
+const CompareReviews = lazy(() => import('./components/CompareReviews'));
+const Teams = lazy(() => import('./components/Teams'));
 
 function App() {
   return (
@@ -129,8 +133,12 @@ function App() {
                   <Route path="/projects" element={<PrivateRoute><ProjectManagement /></PrivateRoute>} />
                   <Route path="/schedules" element={<PrivateRoute><ScheduledReviews /></PrivateRoute>} />
                   <Route path="/pr-assignment" element={<PrivateRoute><PRAssignment /></PrivateRoute>} />
-                  {/* Default route: go to login first */}
-                  <Route path="/" element={<Navigate to="/login" />} />
+                  <Route path="/api-keys" element={<PrivateRoute><ApiKeys /></PrivateRoute>} />
+                  <Route path="/compare" element={<PrivateRoute><CompareReviews /></PrivateRoute>} />
+                  <Route path="/teams" element={<PrivateRoute><Teams /></PrivateRoute>} />
+                  <Route path="/pricing" element={<LandingPage />} />
+                  {/* Default route: redirect logged-in users to dashboard */}
+                  <Route path="/" element={<RootRoute />} />
                 </Routes>
               </Suspense>
             </div>
@@ -140,6 +148,13 @@ function App() {
     </ThemeProvider>
     </ErrorBoundary>
   );
+}
+
+// Root Route: redirect authenticated users to dashboard, show landing page otherwise
+function RootRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <PageLoadingSkeleton />;
+  return user ? <Navigate to="/dashboard" replace /> : <LandingPage />;
 }
 
 // Private Route Component

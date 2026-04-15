@@ -79,19 +79,20 @@ def send_ticket_resolved_notification(ticket_id, ticket_title, user_id):
 
 def store_user_notification(user_id, title, message, notification_type, related_id=None):
     """
-    Store a notification in the database for the user to see on the frontend
+    Store a notification in the database for the user to see on the frontend.
+    user_id is always stored as a string to match JWT identity type.
     """
     from datetime import datetime, timedelta
 
     notification = {
-        'user_id': user_id,
+        'user_id': str(user_id),  # always string to match JWT identity queries
         'title': title,
         'message': message,
         'type': notification_type,
-        'related_id': related_id,
+        'related_id': str(related_id) if related_id else None,
         'read': False,
         'created_at': datetime.utcnow(),
-        'expires_at': datetime.utcnow() + timedelta(days=7)
+        'expires_at': datetime.utcnow() + timedelta(days=30)  # 30 days retention
     }
 
     try:

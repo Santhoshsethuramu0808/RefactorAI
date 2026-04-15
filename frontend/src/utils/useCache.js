@@ -19,69 +19,65 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 
 export function useCache(key, fetchFn, options = {}) {
   const {
-    ttl = 60000,           // Time to live in milliseconds (default: 60s)
-    staleWhileRevalidate = true,  // Background refresh when stale
-    enabled = true         // Allow disabling fetch
+    ttl = 60000,
+    staleWhileRevalidate = true,
+    enabled = true
   } = options;
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // In-memory cache (persists across re-renders)
+  // In-memory cache (persists across re-renders, shared per hook instance)
   const cacheRef = useRef(new Map());
+
+  // Keep fetchFn in a ref so changing it never re-triggers the effect.
+  // This prevents the infinite loop caused by inline arrow functions passed as fetchFn.
+  const fetchFnRef = useRef(fetchFn);
+  useEffect(() => { fetchFnRef.current = fetchFn; });
+
+  // Stable options refs so they also can't cause spurious re-fires
+  const ttlRef = useRef(ttl);
+  useEffect(() => { ttlRef.current = ttl; });
+  const swrRef = useRef(staleWhileRevalidate);
+  useEffect(() => { swrRef.current = staleWhileRevalidate; });
 
   const fetch = useCallback(async () => {
     if (!enabled) return;
 
     const cached = cacheRef.current.get(key);
     const now = Date.now();
-    // const isCached = cached && (now - cached.timestamp < ttl); // Unused
-    const isStale = cached && (now - cached.timestamp >= ttl);
+    const isStale = cached && (now - cached.timestamp >= ttlRef.current);
 
-    // Return cached data immediately if available (stale-while-revalidate)
     if (cached) {
-      const age = Math.round((now - cached.timestamp) / 1000);
-      console.log(`[useCache ✓ HIT] "${key}" - Age: ${age}s, Stale: ${isStale}`);
       setData(cached.data);
-
-      // If cache is fresh and not stale-while-revalidate, we're done
-      if (!isStale || !staleWhileRevalidate) {
+      if (!isStale || !swrRef.current) {
         setLoading(false);
         setError(null);
         return;
       }
-
-      // Cache is stale - do silent background refresh
       setLoading(true);
     } else {
-      // No cache - show loading state
-      console.log(`[useCache ✗ MISS] "${key}" - Fetching from server`);
       setLoading(true);
     }
 
     try {
-      const result = await fetchFn();
-
-      // Update cache
-      cacheRef.current.set(key, {
-        data: result,
-        timestamp: now
-      });
-      console.log(`[useCache + STORED] "${key}" - Cached for ${ttl/1000}s`);
-
+      const result = await fetchFnRef.current();
+      cacheRef.current.set(key, { data: result, timestamp: now });
       setData(result);
       setError(null);
     } catch (err) {
-      // If we have cached data, don't show error for background refresh failure
-      if (!cached) {
-        setError(err);
-      }
+      setError(err);
       console.error(`[useCache] Failed to fetch "${key}":`, err);
+      // On 4xx errors, poison the cache with a sentinel so we never retry
+      const status = err?.response?.status;
+      if (status && status >= 400 && status < 500) {
+        cacheRef.current.set(key, { data: null, timestamp: now, error: status });
+      }
     } finally {
       setLoading(false);
     }
-  }, [key, fetchFn, ttl, staleWhileRevalidate, enabled]);
+  }, [key, enabled]); // fetchFn intentionally excluded — read via ref
 
   const invalidate = useCallback(() => {
     cacheRef.current.delete(key);
@@ -91,7 +87,7 @@ export function useCache(key, fetchFn, options = {}) {
     cacheRef.current.clear();
   }, []);
 
-  // Fetch on mount and when fetch dependencies change
+  // Only re-runs when key or enabled changes, not on every render
   useEffect(() => {
     fetch();
   }, [fetch]);
@@ -123,17 +119,23 @@ export function useGlobalCache(key, fetchFn, options = {}) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  const fetchFnRef = useRef(fetchFn);
+  useEffect(() => { fetchFnRef.current = fetchFn; });
+  const ttlRef = useRef(ttl);
+  useEffect(() => { ttlRef.current = ttl; });
+  const swrRef = useRef(staleWhileRevalidate);
+  useEffect(() => { swrRef.current = staleWhileRevalidate; });
+
   const fetch = useCallback(async () => {
     if (!enabled) return;
 
     const cached = globalCache.get(key);
     const now = Date.now();
-    // const isCached = cached && (now - cached.timestamp < ttl); // Unused
-    const isStale = cached && (now - cached.timestamp >= ttl);
+    const isStale = cached && (now - cached.timestamp >= ttlRef.current);
 
     if (cached) {
       setData(cached.data);
-      if (!isStale || !staleWhileRevalidate) {
+      if (!isStale || !swrRef.current) {
         setLoading(false);
         setError(null);
         return;
@@ -144,19 +146,21 @@ export function useGlobalCache(key, fetchFn, options = {}) {
     }
 
     try {
-      const result = await fetchFn();
+      const result = await fetchFnRef.current();
       globalCache.set(key, { data: result, timestamp: now });
       setData(result);
       setError(null);
     } catch (err) {
-      if (!cached) {
-        setError(err);
-      }
+      setError(err);
       console.error(`[useGlobalCache] Failed to fetch "${key}":`, err);
+      const status = err?.response?.status;
+      if (status && status >= 400 && status < 500) {
+        globalCache.set(key, { data: null, timestamp: now, error: status });
+      }
     } finally {
       setLoading(false);
     }
-  }, [key, fetchFn, ttl, staleWhileRevalidate, enabled]);
+  }, [key, enabled]); // fetchFn intentionally excluded — read via ref
 
   const invalidate = useCallback(() => {
     globalCache.delete(key);

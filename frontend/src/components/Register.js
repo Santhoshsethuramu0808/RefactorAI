@@ -63,8 +63,9 @@ const Register = () => {
       addNotification('Registration successful!', 'success');
       // Fade-out transition before navigation
       setExiting(true);
+      // Send user to login first; onboarding shown after first login via Dashboard
       setTimeout(() => {
-        navigate('/login');
+        navigate('/login?registered=1');
       }, 180);
     } catch (error) {
       const errorMessage = error.response?.data?.error || error.response?.data?.message || 'Registration failed';

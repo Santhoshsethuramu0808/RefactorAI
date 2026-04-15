@@ -43,6 +43,10 @@ from routes.settings import settings_bp
 from routes.schedules import schedules_bp
 from routes.comments import comments_bp
 from routes.pr_assignment import pr_assignment_bp
+from routes.sync import sync_bp
+from routes.api_keys import api_keys_bp
+from routes.badge import badge_bp
+from routes.bulk_review import bulk_review_bp
 
 logger = logging.getLogger("refactorai")
 
@@ -221,6 +225,23 @@ app.register_blueprint(settings_bp, url_prefix='/api/settings')
 app.register_blueprint(schedules_bp, url_prefix='/api/schedules')
 app.register_blueprint(comments_bp, url_prefix='/api/comments')
 app.register_blueprint(pr_assignment_bp, url_prefix='/api/pr-assignment')
+app.register_blueprint(sync_bp, url_prefix='/api/sync')
+app.register_blueprint(api_keys_bp, url_prefix='/api/api-keys')
+app.register_blueprint(badge_bp, url_prefix='/api/badge')
+app.register_blueprint(bulk_review_bp, url_prefix='/api/bulk-review')
+
+# Start background scheduler for scheduled reviews
+# Guard against Werkzeug's reloader spawning a duplicate scheduler in the child process.
+# When Flask debug mode is on, WERKZEUG_RUN_MAIN='true' in the child process — we start
+# the scheduler only in the child (or in any non-reloader production environment).
+_werkzeug_child = os.environ.get('WERKZEUG_RUN_MAIN') == 'true'
+_flask_debug = os.environ.get('FLASK_DEBUG', '0') in ('1', 'true')
+if _werkzeug_child or not _flask_debug:
+    try:
+        from services.scheduler_service import scheduler_service
+        scheduler_service.start()
+    except Exception as _sched_err:
+        logger.warning(f"Failed to start scheduler: {_sched_err}")
 
 # Exemptions
 limiter.exempt(ai_generator_bp)

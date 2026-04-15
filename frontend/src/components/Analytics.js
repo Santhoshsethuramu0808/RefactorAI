@@ -3,6 +3,7 @@ import { useNotifications } from '../components/NotificationSystem';
 import Layout from './Layout';
 import { adminAPI } from '../services/api';
 import { useCache } from '../utils/useCache';
+import { useAuth } from '../contexts/AuthContext';
 import { Row, Col, Card, Table, Badge, Alert, Form } from 'react-bootstrap';
 import { FaChartBar, FaUsers, FaCogs, FaLanguage, FaUser, FaFileAlt } from 'react-icons/fa';
 import { formatDateOnlyToIST, formatToIST } from '../utils/dateUtils';
@@ -12,12 +13,15 @@ const Analytics = () => {
   const [selectedUser, setSelectedUser] = useState('');
   const [usersList, setUsersList] = useState([]);
   const { addNotification } = useNotifications();
+  const { user } = useAuth();
 
-  // Use cache with 1 minute TTL
+  const isAdmin = user?.role === 'admin';
+
+  // Only fetch when the user is actually admin — prevents 403 loops for other roles
   const { data: analyticsRes, error: cacheError } = useCache(
     'admin-analytics',
     () => adminAPI.getAnalytics(),
-    { ttl: 60000 }
+    { ttl: 60000, enabled: isAdmin }
   );
 
   const rawAnalytics = useMemo(() => analyticsRes?.data || {}, [analyticsRes]);
@@ -33,8 +37,6 @@ const Analytics = () => {
       languageStats: Object.entries(byLanguage)
         .map(([lang, count]) => ({ _id: lang, count }))
         .sort((a, b) => b.count - a.count),
-      // pass through the raw object so other parts of the UI can read sub-keys if needed
-      ...rawAnalytics,
     };
   }, [rawAnalytics]);
   const error = useMemo(() => (cacheError ? (cacheError.response?.data?.message || 'Failed to fetch analytics') : ''), [cacheError]);
@@ -82,8 +84,8 @@ const Analytics = () => {
           <Card className="h-100">
             <Card.Body className="text-center">
               <div className="d-flex justify-content-center mb-2">
-                <div className="bg-primary bg-opacity-10 p-3 rounded-circle">
-                  <FaUsers className="text-primary fs-3" />
+                <div className="p-3 rounded-circle" style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}>
+                  <FaUsers style={{ fontSize: '1.5rem' }} />
                 </div>
               </div>
               <Card.Title>{analytics.totalUsers || 0}</Card.Title>
@@ -95,8 +97,8 @@ const Analytics = () => {
           <Card className="h-100">
             <Card.Body className="text-center">
               <div className="d-flex justify-content-center mb-2">
-                <div className="bg-success bg-opacity-10 p-3 rounded-circle">
-                  <FaUsers className="text-success fs-3" />
+                <div className="p-3 rounded-circle" style={{ background: 'var(--success-light)', color: 'var(--success)' }}>
+                  <FaUsers style={{ fontSize: '1.5rem' }} />
                 </div>
               </div>
               <Card.Title>{analytics.activeUsers || 0}</Card.Title>
@@ -108,8 +110,8 @@ const Analytics = () => {
           <Card className="h-100">
             <Card.Body className="text-center">
               <div className="d-flex justify-content-center mb-2">
-                <div className="bg-info bg-opacity-10 p-3 rounded-circle">
-                  <FaCogs className="text-info fs-3" />
+                <div className="p-3 rounded-circle" style={{ background: 'var(--info-light)', color: 'var(--info)' }}>
+                  <FaCogs style={{ fontSize: '1.5rem' }} />
                 </div>
               </div>
               <Card.Title>{analytics.totalReviews || 0}</Card.Title>
@@ -121,8 +123,8 @@ const Analytics = () => {
           <Card className="h-100">
             <Card.Body className="text-center">
               <div className="d-flex justify-content-center mb-2">
-                <div className="bg-warning bg-opacity-10 p-3 rounded-circle">
-                  <FaFileAlt className="text-warning fs-3" />
+                <div className="p-3 rounded-circle" style={{ background: 'var(--warning-light)', color: 'var(--warning)' }}>
+                  <FaFileAlt style={{ fontSize: '1.5rem' }} />
                 </div>
               </div>
               <Card.Title>{analytics.totalSubmissions || 0}</Card.Title>
@@ -183,61 +185,69 @@ const Analytics = () => {
               {selectedUser && userReports[selectedUser] && (
                 <div>
                   <h6>User Details</h6>
-                  <p><strong>Email:</strong> {userReports[selectedUser].user.email}</p>
-                  <p><strong>Role:</strong> {userReports[selectedUser].user.role}</p>
-                  <p><strong>Joined:</strong> {formatDateOnlyToIST(userReports[selectedUser].user.createdAt)}</p>
+                  <p><strong>Email:</strong> {userReports[selectedUser].user?.email}</p>
+                  <p><strong>Role:</strong> {userReports[selectedUser].user?.role}</p>
+                  <p><strong>Joined:</strong> {formatDateOnlyToIST(userReports[selectedUser].user?.createdAt)}</p>
 
-                  <h6 className="mt-3">Submissions ({userReports[selectedUser].submissions.length})</h6>
-                  {userReports[selectedUser].submissions.length > 0 ? (
-                    <Table striped bordered hover size="sm" className="mt-2">
-                      <thead>
-                        <tr>
-                          <th>Title</th>
-                          <th>Language</th>
-                          <th>Review Type</th>
-                          <th>Date</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {userReports[selectedUser].submissions.map((sub) => (
-                          <tr key={sub.id}>
-                            <td>{sub.title}</td>
-                            <td>{sub.language}</td>
-                            <td>{sub.reviewType}</td>
-                            <td>{formatDateOnlyToIST(sub.createdAt)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </Table>
-                  ) : (
-                    <p>No submissions</p>
-                  )}
+                  {(() => {
+                    const submissions = userReports[selectedUser].submissions || [];
+                    const activityLogs = userReports[selectedUser].activityLogs || [];
+                    return (
+                      <>
+                        <h6 className="mt-3">Submissions ({submissions.length})</h6>
+                        {submissions.length > 0 ? (
+                          <Table striped bordered hover size="sm" className="mt-2">
+                            <thead>
+                              <tr>
+                                <th>Title</th>
+                                <th>Language</th>
+                                <th>Review Type</th>
+                                <th>Date</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {submissions.map((sub) => (
+                                <tr key={sub.id}>
+                                  <td>{sub.title}</td>
+                                  <td>{sub.language}</td>
+                                  <td>{sub.reviewType}</td>
+                                  <td>{formatDateOnlyToIST(sub.createdAt)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </Table>
+                        ) : (
+                          <p>No submissions</p>
+                        )}
 
-                  <h6 className="mt-3">Activity Logs ({userReports[selectedUser].activityLogs.length})</h6>
-                  {userReports[selectedUser].activityLogs.length > 0 ? (
-                    <Table striped bordered hover size="sm" className="mt-2">
-                      <thead>
-                        <tr>
-                          <th>Action</th>
-                          <th>Details</th>
-                          <th>IP Address</th>
-                          <th>Time</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {userReports[selectedUser].activityLogs.map((log, index) => (
-                          <tr key={index}>
-                            <td>{log.action}</td>
-                            <td>{JSON.stringify(log.details)}</td>
-                            <td>{log.ipAddress}</td>
-                            <td>{formatToIST(log.timestamp)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </Table>
-                  ) : (
-                    <p>No activity logs</p>
-                  )}
+                        <h6 className="mt-3">Activity Logs ({activityLogs.length})</h6>
+                        {activityLogs.length > 0 ? (
+                          <Table striped bordered hover size="sm" className="mt-2">
+                            <thead>
+                              <tr>
+                                <th>Action</th>
+                                <th>Details</th>
+                                <th>IP Address</th>
+                                <th>Time</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {activityLogs.map((log, index) => (
+                                <tr key={index}>
+                                  <td>{log.action}</td>
+                                  <td>{JSON.stringify(log.details)}</td>
+                                  <td>{log.ipAddress}</td>
+                                  <td>{formatToIST(log.timestamp)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </Table>
+                        ) : (
+                          <p>No activity logs</p>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               )}
             </Card.Body>

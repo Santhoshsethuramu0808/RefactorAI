@@ -49,30 +49,17 @@ const AdminDashboard = () => {
   };
 
   const handleSubmitReport = async () => {
-    // Format the report message
+    setIsSending(true);
     const reportMessage = `🚨 *NEW REPORT ALERT*\n\n*Type:* ${reportData.type}\n*Title:* ${reportData.title}\n*Category:* ${reportData.category}\n*Priority:* ${reportData.priority}\n\n*Description:*\n${reportData.description}\n\n_Reported via Admin Panel_`;
-
-    // URL encode the message
     const encodedMessage = encodeURIComponent(reportMessage);
-
-    // Open WhatsApp click-to-chat for each developer number
     const developerNumbers = ['918489735823', '917810020211', '918667664878', '919042643515'];
-
     developerNumbers.forEach(number => {
-      const whatsappUrl = `https://wa.me/${number}?text=${encodedMessage}`;
-      window.open(whatsappUrl, '_blank'); // Opens in new tab/window
+      window.open(`https://wa.me/${number}?text=${encodedMessage}`, '_blank');
     });
-
-    // Show success notification
     addNotification('WhatsApp messages opened for developers!', 'success');
+    setIsSending(false);
     setShowReportModal(false);
-    setReportData({
-      type: 'General Report',
-      title: '',
-      description: '',
-      priority: 'normal',
-      category: 'general'
-    });
+    setReportData({ type: 'General Report', title: '', description: '', priority: 'normal', category: 'general' });
   };
 
   return (
@@ -87,8 +74,8 @@ const AdminDashboard = () => {
           <Card className="text-center h-100">
             <Card.Body>
               <div className="d-flex justify-content-center mb-2">
-                <div className="bg-primary bg-opacity-10 p-3 rounded-circle">
-                  <FaUsers className="text-primary fs-3" />
+                <div className="p-3 rounded-circle" style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}>
+                  <FaUsers style={{ fontSize: '1.5rem' }} />
                 </div>
               </div>
               <Card.Title>{analytics.users?.total || 0}</Card.Title>
@@ -100,8 +87,8 @@ const AdminDashboard = () => {
           <Card className="text-center h-100">
             <Card.Body>
               <div className="d-flex justify-content-center mb-2">
-                <div className="bg-success bg-opacity-10 p-3 rounded-circle">
-                  <FaUsers className="text-success fs-3" />
+                <div className="p-3 rounded-circle" style={{ background: 'var(--success-light)', color: 'var(--success)' }}>
+                  <FaUsers style={{ fontSize: '1.5rem' }} />
                 </div>
               </div>
               <Card.Title>{analytics.system?.active_users_last_24h || 0}</Card.Title>
@@ -113,8 +100,8 @@ const AdminDashboard = () => {
           <Card className="text-center h-100">
             <Card.Body>
               <div className="d-flex justify-content-center mb-2">
-                <div className="bg-info bg-opacity-10 p-3 rounded-circle">
-                  <FaChartBar className="text-info fs-3" />
+                <div className="p-3 rounded-circle" style={{ background: 'var(--info-light)', color: 'var(--info)' }}>
+                  <FaChartBar style={{ fontSize: '1.5rem' }} />
                 </div>
               </div>
               <Card.Title>{analytics.reviews?.total || 0}</Card.Title>
@@ -126,8 +113,8 @@ const AdminDashboard = () => {
           <Card className="text-center h-100">
             <Card.Body>
               <div className="d-flex justify-content-center mb-2">
-                <div className="bg-warning bg-opacity-10 p-3 rounded-circle">
-                  <FaCode className="text-warning fs-3" />
+                <div className="p-3 rounded-circle" style={{ background: 'var(--warning-light)', color: 'var(--warning)' }}>
+                  <FaCode style={{ fontSize: '1.5rem' }} />
                 </div>
               </div>
               <Card.Title>{analytics.reviews?.by_language ? Object.keys(analytics.reviews.by_language).length : 0}</Card.Title>
@@ -303,7 +290,7 @@ const AdminDashboard = () => {
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
                 <option value="high">High</option>
-                <option value="critical">Critical</option>
+                <option value="urgent">Urgent</option>
               </Form.Select>
             </Form.Group>
           </Form>

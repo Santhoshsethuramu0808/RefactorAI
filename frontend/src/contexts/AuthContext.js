@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect, useMemo, useCallback } from 'react';
 import api, { authAPI } from '../services/api';
 
 const AuthContext = createContext();
@@ -88,7 +88,7 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   };
 
-  const login = async (email, password) => {
+  const login = useCallback(async (email, password) => {
     const res = await authAPI.login(email, password);
     const { access_token, user } = res.data;
     await ensureCsrfToken();
@@ -97,9 +97,10 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('userFetchedAt', Date.now().toString());
     setUser(user);
     return user;
-  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const register = async (userData) => {
+  const register = useCallback(async (userData) => {
     // Convert camelCase to snake_case for backend
     const backendData = {
       email: userData.email,
@@ -110,17 +111,17 @@ export const AuthProvider = ({ children }) => {
     };
     const res = await authAPI.register(backendData);
     return res.data;
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     // Clear all auth-related tokens and data
     localStorage.removeItem('access_token');
     localStorage.removeItem('user');
     localStorage.removeItem('userFetchedAt');
     setUser(null);
-  };
+  }, []);
 
-  const refreshToken = async () => {
+  const refreshToken = useCallback(async () => {
     try {
       const res = await authAPI.refreshToken();
       const { access_token } = res.data;
@@ -138,31 +139,31 @@ export const AuthProvider = ({ children }) => {
       logout();
       throw error;
     }
-  };
+  }, [logout]);
 
-  const updateProfile = async (updates) => {
+  const updateProfile = useCallback(async (updates) => {
     const res = await authAPI.updateProfile(updates);
     const updatedUser = res.data?.user || res.data;
     if (updatedUser && updatedUser.email) setUser(prev => ({ ...prev, ...updatedUser }));
     return updatedUser;
-  };
+  }, []);
 
-  const forgotPassword = async (email) => {
+  const forgotPassword = useCallback(async (email) => {
     const res = await authAPI.forgotPassword(email);
     return res.data;
-  };
+  }, []);
 
-  const resetPassword = async (token, newPassword) => {
+  const resetPassword = useCallback(async (token, newPassword) => {
     const res = await authAPI.resetPassword(token, newPassword);
     return res.data;
-  };
+  }, []);
 
-  const verifyResetToken = async (token) => {
+  const verifyResetToken = useCallback(async (token) => {
     const res = await authAPI.verifyResetToken(token);
     return res.data;
-  };
+  }, []);
 
-  const value = {
+  const value = useMemo(() => ({
     user,
     login,
     register,
@@ -173,7 +174,7 @@ export const AuthProvider = ({ children }) => {
     verifyResetToken,
     refreshToken,
     loading
-  };
+  }), [user, loading, login, register, logout, updateProfile, forgotPassword, resetPassword, verifyResetToken, refreshToken]);
 
   return (
     <AuthContext.Provider value={value}>

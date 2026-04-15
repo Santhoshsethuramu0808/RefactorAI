@@ -1,61 +1,39 @@
-import React, { useState, useEffect, useContext } from 'react';
-import { Toast, ToastContainer, Badge } from 'react-bootstrap';
-import { AuthContext } from '../contexts/AuthContext';
-import { FaBell, FaCheck, FaCheckDouble } from 'react-icons/fa';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Badge } from 'react-bootstrap';
+import { useAuth } from '../contexts/AuthContext';
+import { FaBell, FaCheckDouble } from 'react-icons/fa';
 import { formatToIST } from '../utils/dateUtils';
-
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+import api from '../services/api';
 
 const UserNotificationSystem = () => {
-  const { user, token } = useContext(AuthContext);
+  const { user } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  // Fetch user notifications from backend
-  const fetchNotifications = async () => {
-    if (!user || !token) return;
+  // Fetch user notifications from backend using the shared api instance (handles auth automatically)
+  const fetchNotifications = useCallback(async () => {
+    if (!user) return;
 
     try {
       setLoading(true);
-      const response = await fetch(`${API_BASE_URL}/notifications/my-notifications`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setNotifications(data.notifications || []);
-      }
+      const response = await api.get('/notifications/my-notifications');
+      setNotifications(response.data?.notifications || response.data?.data || []);
     } catch (error) {
       console.error('Error fetching notifications:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
 
   // Mark a notification as read
   const markAsRead = async (notificationId) => {
-    if (!token) return;
-
     try {
-      const response = await fetch(`${API_BASE_URL}/notifications/mark-as-read/${notificationId}`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (response.ok) {
-        // Update local state to reflect the change
-        setNotifications(prev => 
-          prev.map(notif => 
-            notif._id === notificationId ? { ...notif, read: true } : notif
-          )
-        );
-      }
+      await api.post(`/notifications/mark-as-read/${notificationId}`);
+      setNotifications(prev =>
+        prev.map(notif =>
+          notif._id === notificationId ? { ...notif, read: true } : notif
+        )
+      );
     } catch (error) {
       console.error('Error marking notification as read:', error);
     }
@@ -63,41 +41,22 @@ const UserNotificationSystem = () => {
 
   // Mark all notifications as read
   const markAllAsRead = async () => {
-    if (!token) return;
-
     try {
-      const response = await fetch(`${API_BASE_URL}/notifications/mark-all-as-read`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (response.ok) {
-        setNotifications(prev => 
-          prev.map(notif => ({ ...notif, read: true }))
-        );
-      }
+      await api.post('/notifications/mark-all-as-read');
+      setNotifications(prev =>
+        prev.map(notif => ({ ...notif, read: true }))
+      );
     } catch (error) {
       console.error('Error marking all notifications as read:', error);
     }
   };
 
-  // Fetch notifications when user logs in or component mounts
+  // Fetch on mount and when user changes; no separate polling — Header.js polls at 60s
   useEffect(() => {
-    if (user && token) {
+    if (user) {
       fetchNotifications();
     }
-  }, [user, token]);
-
-  // Refresh notifications every 30 seconds
-  useEffect(() => {
-    if (user && token) {
-      const interval = setInterval(fetchNotifications, 30000);
-      return () => clearInterval(interval);
-    }
-  }, [user, token]);
+  }, [user, fetchNotifications]);
 
   // Count unread notifications
   const unreadCount = notifications.filter(n => !n.read).length;
@@ -108,8 +67,8 @@ const UserNotificationSystem = () => {
       <div className="position-relative d-inline">
         <FaBell className="text-white" style={{ fontSize: '1.2rem' }} />
         {unreadCount > 0 && (
-          <Badge 
-            bg="danger" 
+          <Badge
+            bg="danger"
             className="position-absolute top-0 start-100 translate-middle rounded-pill"
             style={{ fontSize: '0.7rem' }}
           >
@@ -123,7 +82,7 @@ const UserNotificationSystem = () => {
         <div className="p-3 border-bottom d-flex justify-content-between align-items-center">
           <h6 className="mb-0">Notifications</h6>
           {notifications.length > 0 && (
-            <button 
+            <button
               className="btn btn-sm btn-outline-primary"
               onClick={markAllAsRead}
               disabled={unreadCount === 0}
@@ -132,7 +91,7 @@ const UserNotificationSystem = () => {
             </button>
           )}
         </div>
-        
+
         <div className="notification-list" style={{ maxHeight: '400px', overflowY: 'auto' }}>
           {loading ? (
             <div className="p-3 text-center text-muted">Loading notifications...</div>
@@ -140,16 +99,16 @@ const UserNotificationSystem = () => {
             <div className="p-3 text-center text-muted">No notifications</div>
           ) : (
             notifications.map(notification => (
-              <div 
+              <div
                 key={notification._id}
-                className={`p-3 border-bottom ${!notification.read ? 'bg-light' : ''}`}
-                style={{ cursor: 'pointer' }}
+                className="p-3 border-bottom"
+                style={{ cursor: 'pointer', background: !notification.read ? 'var(--surface-container-high)' : 'transparent' }}
                 onClick={() => markAsRead(notification._id)}
               >
                 <div className="d-flex justify-content-between">
-                  <strong>{notification.title}</strong>
+                  <strong style={{ color: 'var(--text-primary)' }}>{notification.title}</strong>
                   {!notification.read && (
-                    <span className="badge bg-danger">New</span>
+                    <span className="paas-badge paas-badge-danger">New</span>
                   )}
                 </div>
                 <div className="small text-muted mt-1">

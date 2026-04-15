@@ -343,9 +343,11 @@ class Team:
     @staticmethod
     def create(data):
         """Create a new team"""
-        # Handle created_by conversion if it's a string
+        # Handle created_by / owner_id conversion if they're strings
         if 'created_by' in data and isinstance(data['created_by'], str):
             data['created_by'] = ObjectId(data['created_by'])
+        if 'owner_id' in data and isinstance(data['owner_id'], str):
+            data['owner_id'] = ObjectId(data['owner_id'])
 
         data['created_at'] = get_current_ist_time()
         data['updated_at'] = get_current_ist_time()

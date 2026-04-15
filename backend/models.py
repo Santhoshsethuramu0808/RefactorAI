@@ -585,10 +585,12 @@ class Team:
     def save(self):
         """Save the team to MongoDB"""
         MongoTeam = get_mongo_team()  # Lazy import
+        owner_oid = ObjectId(self.created_by) if isinstance(self.created_by, str) else self.created_by
         team_data = {
             'name': self.name,
             'description': self.description,
-            'created_by': self.created_by,
+            'created_by': owner_oid,
+            'owner_id': owner_oid,
             'is_active': self.is_active
         }
 
@@ -626,22 +628,32 @@ class TeamMember:
         MongoTeamMember = get_mongo_team_member()  # Lazy import
         class TeamMemberQuery:
             def filter_by(self, **kwargs):
+                docs = []
                 # For team_id filtering
-                if 'team_id' in kwargs:
-                    members_docs = MongoTeamMember.find_by_team_id(kwargs['team_id'])
-                    members = []
-                    for doc in members_docs:
-                        member = TeamMember(
-                            team_id=str(doc['team_id']),
-                            user_id=str(doc['user_id']),
-                            role=doc.get('role', 'member'),
-                            is_active=doc.get('is_active', True),
-                            joined_at=doc['joined_at']
-                        )
-                        member.id = str(doc['_id'])
-                        members.append(member)
-                    return MockQueryResult(members)
-                return MockQueryResult([])
+                if 'team_id' in kwargs and 'user_id' not in kwargs:
+                    docs = MongoTeamMember.find_by_team_id(kwargs['team_id'])
+                elif 'user_id' in kwargs and 'team_id' not in kwargs:
+                    docs = MongoTeamMember.find_by_user_id(kwargs['user_id'])
+                elif 'team_id' in kwargs and 'user_id' in kwargs:
+                    # Filter by both — get by team then filter by user
+                    all_docs = MongoTeamMember.find_by_team_id(kwargs['team_id'])
+                    from bson import ObjectId as BsonObjectId
+                    uid = kwargs['user_id']
+                    uid_str = str(uid)
+                    docs = [d for d in all_docs if str(d.get('user_id', '')) == uid_str]
+
+                members = []
+                for doc in docs:
+                    member = TeamMember(
+                        team_id=str(doc['team_id']),
+                        user_id=str(doc['user_id']),
+                        role=doc.get('role', 'member'),
+                        is_active=doc.get('is_active', True),
+                        joined_at=doc.get('joined_at', datetime.utcnow())
+                    )
+                    member.id = str(doc['_id'])
+                    members.append(member)
+                return MockQueryResult(members)
         return TeamMemberQuery()
 
     def save(self):

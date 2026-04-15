@@ -1,5 +1,6 @@
-import React, { useCallback, useMemo, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useMemo, useEffect, useState } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import Onboarding from './Onboarding';
 import { useAuth } from '../contexts/AuthContext';
 import Layout from './Layout';
 import { reviewAPI } from '../services/api';
@@ -21,6 +22,60 @@ import {
 import { formatDateOnlyToIST } from '../utils/dateUtils';
 import { SkeletonCard, SkeletonList, LoadingOverlay } from './loading';
 
+// ── Quality Trend Sparkline (inline SVG, no extra dependency) ────
+const QualityTrend = React.memo(({ submissions }) => {
+  const points = useMemo(() => {
+    return [...submissions]
+      .filter(s => s.status === 'completed' && s.results?.scorecard?.overall_score != null)
+      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+      .slice(-10)
+      .map(s => s.results.scorecard.overall_score);
+  }, [submissions]);
+
+  if (points.length < 2) return null;
+
+  const W = 300, H = 60, PAD = 8;
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const range = max - min || 1;
+  const toY = (v) => PAD + (H - 2 * PAD) * (1 - (v - min) / range);
+  const toX = (i) => PAD + (i / (points.length - 1)) * (W - 2 * PAD);
+  const pathD = points.map((v, i) => `${i === 0 ? 'M' : 'L'}${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(' ');
+  const fillD = `${pathD} L${toX(points.length - 1).toFixed(1)},${H} L${toX(0).toFixed(1)},${H} Z`;
+  const last = points[points.length - 1];
+  const first = points[0];
+  const trend = last - first;
+  const trendColor = trend >= 0 ? '#22c55e' : '#ef4444';
+
+  return (
+    <div className="paas-card mb-4" style={{ padding: '16px 20px' }}>
+      <div className="d-flex justify-content-between align-items-center">
+        <div>
+          <span className="fw-semibold" style={{ color: 'var(--text-primary)', fontSize: '0.9rem' }}>Quality Trend</span>
+          <span className="text-muted ms-2" style={{ fontSize: '0.78rem' }}>Last {points.length} reviews</span>
+        </div>
+        <span style={{ fontWeight: 700, color: trendColor, fontSize: '0.85rem' }}>
+          {trend >= 0 ? '↑' : '↓'} {Math.abs(trend)} pts
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ marginTop: '8px', overflow: 'visible' }}>
+        <defs>
+          <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#6366f1" stopOpacity="0.25" />
+            <stop offset="100%" stopColor="#6366f1" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+        <path d={fillD} fill="url(#trendGrad)" />
+        <path d={pathD} fill="none" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        {points.map((v, i) => (
+          <circle key={i} cx={toX(i)} cy={toY(v)} r="3" fill="#6366f1" />
+        ))}
+        <text x={toX(points.length - 1)} y={toY(last) - 6} textAnchor="middle" fontSize="10" fill="#6366f1" fontWeight="700">{last}</text>
+      </svg>
+    </div>
+  );
+});
+
 // Light regex-based sanitization for performance
 const sanitizeText = (text) => {
   if (!text) return '';
@@ -35,6 +90,20 @@ const sanitizeText = (text) => {
 const Dashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [showOnboarding, setShowOnboarding] = useState(false);
+
+  // Show onboarding wizard for new users who haven't completed it
+  useEffect(() => {
+    if (!user) return;
+    const isNew = !user.onboarding_completed;
+    const fromRegister = new URLSearchParams(location.search).get('onboard') === '1';
+    if (isNew || fromRegister) {
+      // Small delay so dashboard renders first
+      const t = setTimeout(() => setShowOnboarding(true), 600);
+      return () => clearTimeout(t);
+    }
+  }, [user, location.search]);
 
   // Role-based access controls
   const isAdmin = user?.role === 'admin';
@@ -102,6 +171,7 @@ const Dashboard = () => {
 
   return (
     <Layout>
+      {showOnboarding && <Onboarding onComplete={() => setShowOnboarding(false)} />}
       <LoadingOverlay isLoading={loading} message="Loading your dashboard..." />
 
       {/* Welcome Header */}
@@ -124,7 +194,7 @@ const Dashboard = () => {
       </div>
 
       {/* Stats Cards */}
-      <div className="row g-4 mb-5">
+      <div className="row g-3 mb-4">
         {loading ? (
           <>
             <div className="col-md-3 col-sm-6">
@@ -182,7 +252,10 @@ const Dashboard = () => {
         )}
       </div>
 
-      <div className="row g-4">
+      {/* Quality Trend Sparkline */}
+      {submissions.length >= 3 && <QualityTrend submissions={submissions} />}
+
+      <div className="row g-3">
         {/* Main Content - Submissions */}
         <div className="col-lg-8">
           <div className="paas-card paas-animate-slide-in" style={{ animationDelay: '200ms' }}>
@@ -244,16 +317,21 @@ const Dashboard = () => {
                 </Button>
               </div>
             ) : (
-              <div className="d-flex flex-column gap-3">
+              <div className="d-flex flex-column" style={{ gap: '1px' }}>
                 {submissions.map((submission, index) => (
                   <div
                     key={submission.id}
-                    className="paas-card paas-animate-fade-in"
+                    className="paas-animate-fade-in"
                     style={{
-                      padding: 'var(--space-4)',
+                      padding: '0.75rem 0.5rem',
                       animationDelay: `${200 + index * 50}ms`,
-                      cursor: 'pointer'
+                      cursor: 'pointer',
+                      borderBottom: index < submissions.length - 1 ? '1px solid color-mix(in srgb, var(--outline-variant) 12%, transparent)' : 'none',
+                      borderRadius: 'var(--radius-sm)',
+                      transition: 'background var(--transition-fast)'
                     }}
+                    onMouseEnter={e => e.currentTarget.style.background = 'color-mix(in srgb, var(--surface-container-highest) 40%, transparent)'}
+                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                     onClick={() => navigate(`/review/${submission.id}`)}
                   >
                     <div className="d-flex justify-content-between align-items-start">
@@ -364,26 +442,27 @@ const Dashboard = () => {
                   <FaChartLine className="me-2" />
                   View History
                 </Button>
-                {/* Developer/Admin Actions */}
+                {/* Developer Actions */}
                 {isDeveloper && (
-                  <>
-                    <Button
-                      className="paas-btn-secondary"
-                      onClick={() => navigate('/bugs')}
-                      style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
-                    >
-                      <FaBug className="me-2" />
-                      Bug Reports
-                    </Button>
-                    <Button
-                      className="paas-btn-secondary"
-                      onClick={() => navigate('/admin/analytics')}
-                      style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}
-                    >
-                      <FaChartLine className="me-2" />
-                      Analytics
-                    </Button>
-                  </>
+                  <Button
+                    className="paas-btn-secondary"
+                    onClick={() => navigate('/bugs')}
+                    style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                  >
+                    <FaBug className="me-2" />
+                    Bug Reports
+                  </Button>
+                )}
+                {/* Admin-only: Analytics */}
+                {isAdmin && (
+                  <Button
+                    className="paas-btn-secondary"
+                    onClick={() => navigate('/admin/analytics')}
+                    style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}
+                  >
+                    <FaChartLine className="me-2" />
+                    Analytics
+                  </Button>
                 )}
                 {/* Admin Only Actions */}
                 {isAdmin && (

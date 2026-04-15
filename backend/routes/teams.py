@@ -5,7 +5,110 @@ from datetime import datetime
 
 teams_bp = Blueprint('teams_bp', __name__)
 
-@teams_bp.route('/', methods=['POST'])
+
+@teams_bp.route('/<team_id>/invite', methods=['POST'])
+@jwt_required()
+def invite_member_by_email(team_id):
+    """
+    Invite a user to a team by email.
+    If the user already has an account they are added immediately.
+    If not, an invitation email is sent with a register link.
+    POST /api/teams/:id/invite
+    Body: { email, role }
+    """
+    identity = get_jwt_identity()
+    current_user_id = identity['id'] if isinstance(identity, dict) else identity
+
+    team = Team.query().get(team_id)
+    if not team or team.created_by != current_user_id:
+        return jsonify({'error': 'Only team creator can invite members'}), 403
+
+    data = request.get_json() or {}
+    email = (data.get('email') or '').strip().lower()
+    role = data.get('role', 'member')
+
+    if not email:
+        return jsonify({'error': 'email is required'}), 400
+    if role not in ('member', 'viewer', 'owner'):
+        role = 'member'
+
+    # Try to find existing user
+    user_query = User.query().filter_by(email=email)
+    user_list = user_query if not hasattr(user_query, 'items') else user_query.items
+    existing_user = next((u for u in user_list if u.email == email), None)
+
+    if existing_user:
+        # Check already a member
+        member_query = TeamMember.query().filter_by(user_id=existing_user.id, team_id=team_id)
+        members = member_query if not hasattr(member_query, 'items') else member_query.items
+        already = next((m for m in members if str(m.user_id) == str(existing_user.id) and str(m.team_id) == str(team_id)), None)
+        if already:
+            return jsonify({'error': 'User is already a team member'}), 409
+
+        tm = TeamMember(user_id=existing_user.id, team_id=team_id, role=role)
+        tm.save()
+
+        # In-app notification — no email needed, user already has an account
+        try:
+            from utils.notifications import store_user_notification
+            store_user_notification(
+                user_id=str(existing_user.id),
+                title="Added to a Team",
+                message=f"You've been added to the team '{team.name}' as {role}.",
+                notification_type="team_added",
+                related_id=str(team_id),
+            )
+        except Exception:
+            pass
+
+        return jsonify({'message': f'{email} added to team', 'status': 'added'}), 201
+
+    else:
+        # User does not have an account yet — store pending invite and send email
+        try:
+            from utils.mongodb_utils import get_team_invites_collection
+            from bson import ObjectId
+            import os
+            from datetime import timezone, timedelta
+
+            col = get_team_invites_collection()
+            now = datetime.now(timezone.utc)
+            col.update_one(
+                {'email': email, 'team_id': team_id, 'status': 'pending'},
+                {'$set': {
+                    'email': email,
+                    'team_id': team_id,
+                    'team_name': team.name,
+                    'role': role,
+                    'invited_by': current_user_id,
+                    'status': 'pending',
+                    'expires_at': now + timedelta(days=7),
+                    'created_at': now,
+                }},
+                upsert=True,
+            )
+
+            base_url = os.getenv('FRONTEND_URL', 'http://localhost:3000')
+            from utils.email_service import get_email_service
+            svc = get_email_service()
+            svc.send_email(
+                to_email=email,
+                subject=f"You're invited to join team '{team.name}' on ReFactorAI",
+                html_content=f"""
+                <div style="font-family:sans-serif;max-width:520px;margin:0 auto;">
+                  <h2 style="color:#6366f1">Team Invitation</h2>
+                  <p>You have been invited to join the team <strong>{team.name}</strong> on ReFactorAI as <strong>{role}</strong>.</p>
+                  <p>Create a free account to accept the invitation:</p>
+                  <p><a href="{base_url}/register?invite_email={email}&team={team_id}" style="background:#6366f1;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Accept Invitation</a></p>
+                  <p style="color:#888;font-size:12px;">This invitation expires in 7 days.</p>
+                </div>""",
+            )
+        except Exception:
+            pass
+
+        return jsonify({'message': f'Invitation sent to {email}', 'status': 'invited'}), 200
+
+@teams_bp.route('', methods=['POST'])
 @jwt_required()
 def create_team():
     identity = get_jwt_identity()
@@ -21,21 +124,26 @@ def create_team():
         if field not in data:
             return jsonify({'error': f'{field} is required'}), 400
 
-    team = Team(
-        name=data['name'].strip(),
-        description=data.get('description', ''),
-        created_by=current_user_id
-    )
+    try:
+        team = Team(
+            name=data['name'].strip(),
+            description=data.get('description', ''),
+            created_by=current_user_id
+        )
 
-    team.save()
+        team.save()
 
-    # Add the creator as the first member
-    team_member = TeamMember(
-        team_id=team.id,
-        user_id=current_user_id,
-        role='owner'
-    )
-    team_member.save()
+        # Add the creator as the first member
+        team_member = TeamMember(
+            team_id=team.id,
+            user_id=current_user_id,
+            role='owner'
+        )
+        team_member.save()
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
 
     return jsonify({
         'message': 'Team created successfully',
@@ -49,7 +157,7 @@ def create_team():
         }
     }), 201
 
-@teams_bp.route('/', methods=['GET'])
+@teams_bp.route('', methods=['GET'])
 @jwt_required()
 def get_teams():
     identity = get_jwt_identity()
@@ -304,3 +412,112 @@ def remove_team_member(team_id, user_id):
         return jsonify({'message': 'Team member removed successfully'}), 200
     else:
         return jsonify({'error': 'Failed to remove team member'}), 500
+
+
+@teams_bp.route('/<team_id>/leave', methods=['POST'])
+@jwt_required()
+def leave_team(team_id):
+    """Leave a team (non-owner only)."""
+    identity = get_jwt_identity()
+    current_user_id = identity['id'] if isinstance(identity, dict) else identity
+
+    team = Team.query().get(team_id)
+    if not team:
+        return jsonify({'error': 'Team not found'}), 404
+
+    if str(team.created_by) == str(current_user_id):
+        return jsonify({'error': 'Team owner cannot leave. Delete the team instead.'}), 400
+
+    membership_query = TeamMember.query().filter_by(user_id=current_user_id, team_id=team_id)
+    membership = None
+    for m in (membership_query.items if hasattr(membership_query, 'items') else membership_query):
+        if str(m.user_id) == str(current_user_id) and str(m.team_id) == str(team_id):
+            membership = m
+            break
+
+    if not membership:
+        return jsonify({'error': 'You are not a member of this team'}), 404
+
+    success = membership.delete()
+    if success:
+        return jsonify({'message': 'You have left the team'}), 200
+    return jsonify({'error': 'Failed to leave team'}), 500
+
+
+@teams_bp.route('/<team_id>/reviews', methods=['GET'])
+@jwt_required()
+def get_team_reviews(team_id):
+    """Return recent code reviews submitted by any team member."""
+    identity = get_jwt_identity()
+    current_user_id = identity['id'] if isinstance(identity, dict) else identity
+
+    # Verify requester is a member
+    membership_query = TeamMember.query().filter_by(user_id=current_user_id, team_id=team_id)
+    is_member = any(
+        str(m.team_id) == str(team_id) and str(m.user_id) == str(current_user_id)
+        for m in (membership_query.items if hasattr(membership_query, 'items') else membership_query)
+    )
+    if not is_member:
+        return jsonify({'error': 'Not a member of this team'}), 403
+
+    # Collect all member user IDs
+    all_members_query = TeamMember.query().filter_by(team_id=team_id)
+    member_ids = [str(m.user_id) for m in (
+        all_members_query.items if hasattr(all_members_query, 'items') else all_members_query
+    )]
+
+    if not member_ids:
+        return jsonify({'reviews': []}), 200
+
+    from utils.mongodb_utils import get_code_reviews_collection, get_users_collection
+    from bson import ObjectId
+
+    reviews_col = get_code_reviews_collection()
+    users_col = get_users_collection()
+
+    oid_list = []
+    for uid in member_ids:
+        try:
+            oid_list.append(ObjectId(uid))
+        except Exception:
+            pass
+
+    # Fetch last 30 completed reviews from team members
+    docs = list(reviews_col.find(
+        {'user_id': {'$in': oid_list}, 'status': 'completed'},
+        {'code': 0}           # exclude raw code to keep payload small
+    ).sort('created_at', -1).limit(30))
+
+    # Build a user lookup map
+    user_map = {}
+    for oid in oid_list:
+        u = users_col.find_one({'_id': oid}, {'first_name': 1, 'last_name': 1, 'email': 1})
+        if u:
+            user_map[str(oid)] = {
+                'name': f"{u.get('first_name', '')} {u.get('last_name', '')}".strip() or u.get('email', 'Unknown'),
+                'email': u.get('email', ''),
+            }
+
+    reviews_out = []
+    for d in docs:
+        uid_str = str(d.get('user_id', ''))
+        submitter = user_map.get(uid_str, {'name': 'Unknown', 'email': ''})
+
+        # Compute average score from scorecard if present
+        scorecard = (d.get('review_result') or {}).get('scorecard', {})
+        scores = [v for v in scorecard.values() if isinstance(v, (int, float))]
+        avg_score = round(sum(scores) / len(scores)) if scores else None
+
+        reviews_out.append({
+            'id': str(d['_id']),
+            'filename': d.get('filename', 'Unknown'),
+            'language': d.get('language', ''),
+            'review_type': d.get('review_type', ''),
+            'status': d.get('status', ''),
+            'score': avg_score,
+            'created_at': d['created_at'].isoformat() if hasattr(d.get('created_at'), 'isoformat') else str(d.get('created_at', '')),
+            'submitter_name': submitter['name'],
+            'submitter_email': submitter['email'],
+        })
+
+    return jsonify({'reviews': reviews_out}), 200

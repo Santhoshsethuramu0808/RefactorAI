@@ -161,6 +161,12 @@ def get_review_comments_collection():
 def get_pr_assignment_rules_collection():
     return get_db().pr_assignment_rules
 
+def get_api_keys_collection():
+    return get_db().api_keys
+
+def get_team_invites_collection():
+    return get_db().team_invites
+
 # Assign collections using lazy loading
 users_collection = get_users_collection
 admins_collection = get_admins_collection

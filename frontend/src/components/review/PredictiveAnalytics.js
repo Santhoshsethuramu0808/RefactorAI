@@ -3,172 +3,138 @@
  * Shows AI predictions for code quality
  */
 import React from 'react';
-import { FaBug, FaChartLine, FaExclamationTriangle } from 'react-icons/fa';
+import { FaBug, FaChartLine, FaExclamationTriangle, FaCode } from 'react-icons/fa';
 
-const PredictiveAnalytics = ({ predictive_analytics = {}, className = '' }) => {
-  if (!predictive_analytics) {
-    return null;
-  }
+const riskColor = (level) => {
+  const map = { Low: 'var(--success)', Medium: 'var(--warning)', High: 'var(--danger)', Critical: 'var(--danger)' };
+  return map[level] || 'var(--text-secondary)';
+};
 
-  const getSeverityColor = (level) => {
-    const colors = {
-      Low: 'success',
-      Medium: 'warning',
-      High: 'danger',
-    };
-    return colors[level] || 'secondary';
-  };
+const riskBadgeClass = (level) => {
+  const map = { Low: 'paas-badge-success', Medium: 'paas-badge-warning', High: 'paas-badge-danger', Critical: 'paas-badge-danger' };
+  return map[level] || 'paas-badge-info';
+};
+
+const ProgressBar = ({ value, level }) => {
+  const color =
+    level === 'High' || level === 'Critical' ? 'var(--danger)'
+    : level === 'Medium' ? 'var(--warning)'
+    : 'var(--success)';
+  return (
+    <div style={{ height: '6px', borderRadius: '3px', background: 'var(--surface-dim)', overflow: 'hidden', marginTop: '6px' }}>
+      <div style={{ height: '100%', width: `${Math.min(value, 100)}%`, background: color, borderRadius: '3px', transition: 'width 0.4s ease' }} />
+    </div>
+  );
+};
+
+const MetricRow = ({ label, value }) => (
+  <div className="d-flex justify-content-between align-items-center py-2"
+    style={{ borderBottom: '1px solid var(--border-subtle, rgba(255,255,255,0.06))' }}>
+    <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{label}</span>
+    <span style={{ color: 'var(--text-primary)', fontWeight: 600, fontSize: '0.9rem' }}>{value}</span>
+  </div>
+);
+
+const PredictiveAnalytics = ({ predictive_analytics = {} }) => {
+  if (!predictive_analytics) return null;
+
+  const bug = predictive_analytics.bugAnalysis || {};
+  const maint = predictive_analytics.maintainabilityAnalysis || {};
+  const debt = predictive_analytics.technicalDebtAnalysis || {};
+  const metrics = predictive_analytics.codeMetrics || {};
+
+  const bugPct = bug.bugLikelihood ?? 0;
+  const maintPct = maint.maintainabilityScore ?? 0;
+  const debtPct = debt.technicalDebtRatio ?? 0;
 
   return (
-      <div className="row mb-4">
-        {/* Bug Likelihood */}
-        <div className="col-12">
-          <div className="card border-0 shadow-sm h-100">
-            <div className="card-body">
-              <h6 className="fw-semibold mb-3 d-flex align-items-center">
-                <FaBug className="me-2 text-primary" />
-                Bug Analysis
-              </h6>
-              <div className="mb-3">
-                  <div className="d-flex justify-content-between align-items-center mb-2">
-                    <span className="text-muted">Bug Likelihood</span>
-                    <span className={`fw-bold text-${getSeverityColor(predictive_analytics.bugAnalysis?.riskLevel)}`}>
-                      {predictive_analytics.bugAnalysis?.bugLikelihood || 0}%
-                    </span>
-                  </div>
-                  <div className="progress" style={{ height: '8px' }}>
-                    <div
-                      className={`progress-bar bg-${getSeverityColor(predictive_analytics.bugAnalysis?.riskLevel)}`}
-                      role="progressbar"
-                      style={{ width: `${predictive_analytics.bugAnalysis?.bugLikelihood || 0}%` }}
-                    />
-                  </div>
-              </div>
-              <div className="mb-3">
-                  <div className="d-flex justify-content-between align-items-center mb-2">
-                    <span className="text-muted">Risk Level</span>
-                    <span className={`fw-semibold text-${getSeverityColor(predictive_analytics.bugAnalysis?.riskLevel)}`}>
-                      {predictive_analytics.bugAnalysis?.riskLevel || 'Low'}
-                    </span>
-                  </div>
-              </div>
-            </div>
-          </div>
-        </div>
+    <div className="mb-4">
 
-        {/* Maintainability Score */}
-        <div className="col-12">
-          <div className="card border-0 shadow-sm h-100">
-            <div className="card-body">
-              <h6 className="fw-semibold mb-3 d-flex align-items-center">
-                <FaChartLine className="me-2 text-primary" />
-                Maintainability Analysis
-              </h6>
-              <div className="mb-3">
-                  <div className="d-flex justify-content-between align-items-center mb-2">
-                    <span className="text-muted">Maintainability Score</span>
-                    <span className="fw-bold">
-                      {predictive_analytics.maintainabilityAnalysis?.maintainabilityScore || 0}/100
-                    </span>
-                  </div>
-                  <div className="progress" style={{ height: '8px' }}>
-                    <div
-                      className="progress-bar bg-info"
-                      role="progressbar"
-                      style={{ width: `${predictive_analytics.maintainabilityAnalysis?.maintainabilityScore || 0}%` }}
-                    />
-                  </div>
-              </div>
-              <div className="mb-3">
-                  <div className="d-flex justify-content-between align-items-center mb-2">
-                    <span className="text-muted">Grade</span>
-                    <span className="fw-semibold">
-                      {predictive_analytics.maintainabilityAnalysis?.grade || 'F'}
-                    </span>
-                  </div>
-              </div>
-            </div>
+      {/* Bug Analysis */}
+      <div className="paas-card mb-3">
+        <div className="d-flex align-items-center gap-2 mb-3">
+          <div className="rounded-circle d-flex align-items-center justify-content-center tone-surface-high"
+            style={{ width: 32, height: 32, flexShrink: 0 }}>
+            <FaBug style={{ color: 'var(--danger)', fontSize: '0.85rem' }} />
           </div>
+          <h6 className="mb-0 fw-semibold" style={{ color: 'var(--text-primary)' }}>Bug Analysis</h6>
         </div>
-
-        {/* Technical Debt */}
-        <div className="col-12">
-          <div className="card border-0 shadow-sm h-100">
-            <div className="card-body">
-              <h6 className="fw-semibold mb-3 d-flex align-items-center">
-                <FaExclamationTriangle className="me-2 text-primary" />
-                Technical Debt Analysis
-              </h6>
-              <div className="mb-3">
-                  <div className="d-flex justify-content-between align-items-center mb-2">
-                    <span className="text-muted">Technical Debt Ratio</span>
-                    <span className="fw-bold">
-                      {predictive_analytics.technicalDebtAnalysis?.technicalDebtRatio || 0}%
-                    </span>
-                  </div>
-                  <div className="progress" style={{ height: '8px' }}>
-                    <div
-                      className={`progress-bar bg-${getSeverityColor(predictive_analytics.technicalDebtAnalysis?.debtLevel)}`}
-                      role="progressbar"
-                      style={{ width: `${predictive_analytics.technicalDebtAnalysis?.technicalDebtRatio || 0}%` }}
-                    />
-                  </div>
-              </div>
-              <div className="mb-3">
-                  <div className="d-flex justify-content-between align-items-center mb-2">
-                    <span className="text-muted">Debt Level</span>
-                    <span className={`fw-semibold text-${getSeverityColor(predictive_analytics.technicalDebtAnalysis?.debtLevel)}`}>
-                      {predictive_analytics.technicalDebtAnalysis?.debtLevel || 'Low'}
-                    </span>
-                  </div>
-              </div>
-            </div>
-          </div>
+        <div className="d-flex justify-content-between align-items-center mb-1">
+          <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Bug Likelihood</span>
+          <span className={`paas-badge ${riskBadgeClass(bug.riskLevel)}`}>{bugPct}%</span>
         </div>
-
-        {/* Code Metrics */}
-        <div className="col-12">
-          <div className="card border-0 shadow-sm">
-            <div className="card-header border-bottom-0 bg-transparent pb-0">
-                  <h6 className="fw-semibold mb-0">Code Metrics</h6>
-            </div>
-            <div className="card-body">
-                  <div className="mb-3">
-                    <div className="d-flex justify-content-between">
-                      <span className="text-muted">Lines of Code</span>
-                      <span className="fw-bold">
-                        {predictive_analytics.codeMetrics?.linesOfCode || 0}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mb-3">
-                    <div className="d-flex justify-content-between">
-                      <span className="text-muted">Functions</span>
-                      <span className="fw-bold">
-                        {predictive_analytics.codeMetrics?.numFunctions || 0}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mb-3">
-                    <div className="d-flex justify-content-between">
-                      <span className="text-muted">Cyclomatic Complexity</span>
-                      <span className="fw-bold">
-                        {predictive_analytics.codeMetrics?.cyclomaticComplexity || 0}
-                      </span>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="d-flex justify-content-between">
-                      <span className="text-muted">Comment Ratio</span>
-                      <span className="fw-bold">
-                        {predictive_analytics.codeMetrics?.commentRatio || 0}%
-                      </span>
-                    </div>
-                  </div>
-            </div>
-          </div>
+        <ProgressBar value={bugPct} level={bug.riskLevel} />
+        <div className="d-flex justify-content-between align-items-center mt-3">
+          <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Risk Level</span>
+          <span className="fw-semibold" style={{ color: riskColor(bug.riskLevel), fontSize: '0.9rem' }}>
+            {bug.riskLevel || 'Low'}
+          </span>
         </div>
       </div>
+
+      {/* Maintainability */}
+      <div className="paas-card mb-3">
+        <div className="d-flex align-items-center gap-2 mb-3">
+          <div className="rounded-circle d-flex align-items-center justify-content-center tone-surface-high"
+            style={{ width: 32, height: 32, flexShrink: 0 }}>
+            <FaChartLine style={{ color: 'var(--primary)', fontSize: '0.85rem' }} />
+          </div>
+          <h6 className="mb-0 fw-semibold" style={{ color: 'var(--text-primary)' }}>Maintainability</h6>
+        </div>
+        <div className="d-flex justify-content-between align-items-center mb-1">
+          <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Score</span>
+          <span style={{ color: 'var(--text-primary)', fontWeight: 700 }}>{maintPct}/100</span>
+        </div>
+        <ProgressBar value={maintPct} level={maintPct >= 65 ? 'Low' : maintPct >= 40 ? 'Medium' : 'High'} />
+        <div className="d-flex justify-content-between align-items-center mt-3">
+          <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Grade</span>
+          <span className="fw-bold" style={{
+            color: maint.grade === 'A' ? 'var(--success)' : maint.grade === 'B' ? 'var(--info)'
+              : maint.grade === 'C' ? 'var(--warning)' : 'var(--danger)',
+            fontSize: '1.1rem'
+          }}>
+            {maint.grade || 'F'}
+          </span>
+        </div>
+      </div>
+
+      {/* Technical Debt */}
+      <div className="paas-card mb-3">
+        <div className="d-flex align-items-center gap-2 mb-3">
+          <div className="rounded-circle d-flex align-items-center justify-content-center tone-surface-high"
+            style={{ width: 32, height: 32, flexShrink: 0 }}>
+            <FaExclamationTriangle style={{ color: 'var(--warning)', fontSize: '0.85rem' }} />
+          </div>
+          <h6 className="mb-0 fw-semibold" style={{ color: 'var(--text-primary)' }}>Technical Debt</h6>
+        </div>
+        <div className="d-flex justify-content-between align-items-center mb-1">
+          <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Debt Ratio</span>
+          <span className={`paas-badge ${riskBadgeClass(debt.debtLevel)}`}>{debtPct}%</span>
+        </div>
+        <ProgressBar value={debtPct} level={debt.debtLevel} />
+        <div className="d-flex justify-content-between align-items-center mt-3">
+          <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Debt Level</span>
+          <span className="fw-semibold" style={{ color: riskColor(debt.debtLevel), fontSize: '0.9rem' }}>
+            {debt.debtLevel || 'Low'}
+          </span>
+        </div>
+      </div>
+
+      {/* Code Metrics */}
+      <div className="paas-card">
+        <div className="d-flex align-items-center gap-2 mb-3">
+          <div className="rounded-circle d-flex align-items-center justify-content-center tone-surface-high"
+            style={{ width: 32, height: 32, flexShrink: 0 }}>
+            <FaCode style={{ color: 'var(--accent)', fontSize: '0.85rem' }} />
+          </div>
+          <h6 className="mb-0 fw-semibold" style={{ color: 'var(--text-primary)' }}>Code Metrics</h6>
+        </div>
+        <MetricRow label="Lines of Code" value={metrics.linesOfCode ?? 0} />
+        <MetricRow label="Functions" value={metrics.numFunctions ?? 0} />
+        <MetricRow label="Cyclomatic Complexity" value={metrics.cyclomaticComplexity ?? 0} />
+        <MetricRow label="Comment Ratio" value={`${metrics.commentRatio ?? 0}%`} />
+      </div>
+    </div>
   );
 };
 

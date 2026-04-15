@@ -31,7 +31,7 @@ from utils.mongodb_utils import (
 from utils.audit_logger import log_subscription_action, AuditAction
 
 # Email service
-from utils.email_service import send_invoice_email
+from utils.email_service import send_subscription_invoice_email as send_invoice_email
 
 # Exceptions
 from exceptions.service_exceptions import ValidationError, NotFoundError
@@ -443,12 +443,21 @@ class StripeWebhookService:
                 raise Exception('Invoice not found')
 
             # Send email
+            plan_name = invoice.get('plan_name', 'Pro')
+            amount_str = f"{invoice['currency']} {invoice['total']}"
+            billing_period = ""
+            if invoice.get('billing_period_start') and invoice.get('billing_period_end'):
+                billing_period = (
+                    f"{invoice['billing_period_start'].strftime('%b %d')} – "
+                    f"{invoice['billing_period_end'].strftime('%b %d, %Y')}"
+                )
             success = send_invoice_email(
-                user.email,
-                user.first_name or 'User',
-                invoice_number,
-                invoice['total'],
-                invoice['currency']
+                to_email=user.get('email', ''),
+                plan_name=plan_name,
+                amount=amount_str,
+                invoice_id=invoice_number,
+                billing_period=billing_period,
+                user_name=user.get('first_name') or 'User',
             )
 
             # Update invoice with delivery status

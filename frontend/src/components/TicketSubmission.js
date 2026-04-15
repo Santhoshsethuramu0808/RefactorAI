@@ -31,7 +31,7 @@ const TicketSubmission = () => {
     { value: 'low', label: 'Low' },
     { value: 'medium', label: 'Medium' },
     { value: 'high', label: 'High' },
-    { value: 'critical', label: 'Critical' }
+    { value: 'urgent', label: 'Urgent' }
   ];
 
   const handleSubmit = async (e) => {
@@ -177,7 +177,7 @@ const TicketSubmission = () => {
                         checked={priority === pri.value}
                         onChange={(e) => setPriority(e.target.value)}
                         label={
-                          <span className={`badge ${pri.value === 'critical' ? 'bg-danger' : pri.value === 'high' ? 'bg-warning text-dark' : pri.value === 'medium' ? 'bg-info' : 'bg-success'}`}>
+                          <span className={`badge ${pri.value === 'urgent' ? 'bg-danger' : pri.value === 'high' ? 'bg-warning text-dark' : pri.value === 'medium' ? 'bg-info' : 'bg-success'}`}>
                             {pri.label}
                           </span>
                         }

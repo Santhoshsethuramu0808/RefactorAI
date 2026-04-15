@@ -205,6 +205,20 @@ class ReviewWorkerService:
                     results=demo_result
                 )
                 self._send_review_ready_email(review_id_str, user_id, language, demo_result)
+
+                # In-app notification for demo mode
+                try:
+                    from utils.notifications import store_user_notification
+                    score = demo_result.get('scorecard', {}).get('overall_score', 0) if isinstance(demo_result, dict) else 0
+                    store_user_notification(
+                        user_id=str(user_id),
+                        title="Review Complete",
+                        message=f"Your code review is ready! Overall score: {score}/100.",
+                        notification_type="review_completed",
+                        related_id=review_id_str,
+                    )
+                except Exception:
+                    pass
                 return
             except Exception as demo_error:
                 self.logger.exception(f"Demo mode error for review_id={review_id_str}: {str(demo_error)}")
@@ -280,6 +294,20 @@ class ReviewWorkerService:
                 results=results
             )
 
+            # In-app notification
+            try:
+                from utils.notifications import store_user_notification
+                score = results.get('scorecard', {}).get('overall_score', 0)
+                store_user_notification(
+                    user_id=str(user_id),
+                    title="Review Complete",
+                    message=f"Your code review is ready! Overall score: {score}/100.",
+                    notification_type="review_completed",
+                    related_id=review_id_str,
+                )
+            except Exception:
+                pass
+
             # Send "review ready" email notification
             self._send_review_ready_email(review_id_str, user_id, language, results)
 
@@ -299,10 +327,11 @@ class ReviewWorkerService:
                 del self.workers[review_id_str]
 
     def _send_review_ready_email(self, review_id, user_id, language, results):
-        """Send review-ready notification email (non-blocking, best-effort)."""
+        """Send review-ready email + in-app notification (non-blocking, best-effort)."""
         try:
             from utils.mongodb_utils import get_users_collection, get_admins_collection
             from utils.email_service import get_email_service
+            from utils.notifications import store_user_notification
             from bson import ObjectId
 
             uid = ObjectId(str(user_id)) if user_id else None
@@ -312,8 +341,6 @@ class ReviewWorkerService:
             user_doc = get_users_collection().find_one({'_id': uid}, {'email': 1, 'first_name': 1})
             if not user_doc:
                 user_doc = get_admins_collection().find_one({'_id': uid}, {'email': 1, 'first_name': 1})
-            if not user_doc or not user_doc.get('email'):
-                return
 
             score = 0
             if isinstance(results, dict):
@@ -324,15 +351,28 @@ class ReviewWorkerService:
                 else:
                     score = results.get('overall_score', 0)
 
-            get_email_service().send_review_ready(
-                to_email=user_doc['email'],
-                review_id=review_id,
-                language=language or 'unknown',
-                score=score,
-                user_name=user_doc.get('first_name'),
+            lang_display = (language or 'code').title()
+
+            # In-app notification (always)
+            store_user_notification(
+                user_id=str(user_id),
+                title="Review Complete",
+                message=f"Your {lang_display} review is ready. Score: {score}/100.",
+                notification_type="review_ready",
+                related_id=str(review_id),
             )
+
+            # Email notification (best-effort)
+            if user_doc and user_doc.get('email'):
+                get_email_service().send_review_ready(
+                    to_email=user_doc['email'],
+                    review_id=review_id,
+                    language=language or 'unknown',
+                    score=score,
+                    user_name=user_doc.get('first_name'),
+                )
         except Exception as exc:
-            self.logger.warning("Failed to send review-ready email: %s", exc)
+            self.logger.warning("Failed to send review-ready notification: %s", exc)
 
     def _update_phase(self, review_id, phase):
         """Update the processing phase for SSE tracking"""
@@ -354,7 +394,7 @@ class ReviewWorkerService:
         if normalized == 'basic':
             return 'llama-3.1-8b-instant', 1500
         else:
-            return 'llama-3.3-70b-versatile', 3000
+            return os.getenv('GROQ_MODEL', 'llama-3.1-8b-instant'), 2000
 
     def _get_user_custom_rules(self, user_id: str) -> list:
         """Fetch enabled custom rules for a user."""
@@ -462,6 +502,12 @@ class ReviewWorkerService:
 
     def _build_prompt(self, code, language, review_type, custom_rules=None):
         """Build the AI prompt for code review"""
+        # Truncate code before building any prompt — Groq 413s on large payloads.
+        # 8 000 chars ≈ 2 000 tokens, leaving headroom for the system prompt + JSON output.
+        MAX_CODE_CHARS = int(os.getenv('MAX_CODE_CHARS_PER_CHUNK', '8000'))
+        if len(code) > MAX_CODE_CHARS:
+            code = code[:MAX_CODE_CHARS] + f"\n\n# ... [truncated {len(code) - MAX_CODE_CHARS} chars — review the visible portion]"
+
         # Normalize frontend review types to worker prompt templates
         review_type_map = {
             'quick': 'basic',

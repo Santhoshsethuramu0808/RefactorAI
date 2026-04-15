@@ -2,15 +2,49 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Container, Button, Badge, Dropdown } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../services/api';
 import { FaBars, FaBell, FaUser, FaCaretDown, FaSun, FaMoon, FaDesktop, FaCog, FaSignOutAlt, FaChartLine, FaRocket } from 'react-icons/fa';
 import { formatToIST } from '../utils/dateUtils';
+
+const PAGE_TITLES = {
+  '/dashboard':        'Dashboard',
+  '/editor':           'Code Editor',
+  '/review-history':   'Review History',
+  '/chat':             'AI Assistant',
+  '/ai-generator':     'AI Generator',
+  '/projects':         'Projects',
+  '/schedules':        'Scheduled Reviews',
+  '/teams':            'Teams',
+  '/pr-assignment':    'PR Auto-Assign',
+  '/compare':          'Compare Reviews',
+  '/api-keys':         'API Keys',
+  '/subscription':     'Subscription',
+  '/submit-ticket':    'Submit Ticket',
+  '/my-tickets':       'My Tickets',
+  '/settings':         'Settings',
+  '/profile':          'Profile',
+  '/bugs':             'Bug Reports',
+  '/admin':            'Admin Panel',
+  '/admin/users':      'User Management',
+  '/admin/analytics':  'Analytics',
+  '/admin/tickets':    'Ticket Management',
+  '/admin/logs':       'System Logs',
+};
+
+const getPageTitle = (pathname) => {
+  if (PAGE_TITLES[pathname]) return PAGE_TITLES[pathname];
+  if (pathname.startsWith('/review/')) return 'Review Results';
+  if (pathname.startsWith('/projects/')) return 'Project Detail';
+  return '';
+};
 
 const Header = ({ sidebarCollapsed, onToggleSidebar }) => {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
+  const pageTitle = getPageTitle(location.pathname);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
   const intervalRef = useRef(null);
@@ -107,9 +141,9 @@ const Header = ({ sidebarCollapsed, onToggleSidebar }) => {
     const role = user?.role || 'user';
     switch (role) {
       case 'admin':
-        return { emoji: '🔴', label: 'Admin', color: '#ef4444', bgColor: 'rgba(239, 68, 68, 0.15)' };
+        return { emoji: '🔴', label: 'Admin', color: 'var(--danger)', bgColor: 'var(--danger-light)', borderColor: 'color-mix(in srgb, var(--danger) 30%, transparent)' };
       case 'developer':
-        return { emoji: '🟣', label: 'Developer', color: '#8b5cf6', bgColor: 'rgba(139, 92, 246, 0.15)' };
+        return { emoji: '🟣', label: 'Developer', color: 'var(--primary-container)', bgColor: 'var(--primary-light)', borderColor: 'var(--primary-lighter)' };
       default:
         return null; // No badge for regular users
     }
@@ -118,30 +152,38 @@ const Header = ({ sidebarCollapsed, onToggleSidebar }) => {
   const roleBadge = getRoleBadge();
 
   return (
-    <header className="paas-header" style={{ left: sidebarCollapsed ? '80px' : '260px' }}>
-      <Container fluid style={{ padding: '0 var(--space-6)' }}>
+    <header className="paas-header">
+      <Container fluid style={{ padding: '0 var(--space-5)' }}>
         <div className="d-flex align-items-center justify-content-between" style={{ height: '64px' }}>
-          {/* Left Section - Brand */}
-          <div className="d-flex align-items-center">
+          {/* Left Section — hamburger + current page title */}
+          <div className="d-flex align-items-center gap-3">
             <Button
               variant="link"
-              className="me-3 d-lg-none paas-btn-ghost"
+              className="paas-btn-ghost d-lg-none"
               onClick={onToggleSidebar}
-              style={{ width: '36px', height: '36px', padding: '0' }}
+              style={{ width: '36px', height: '36px', padding: '0', flexShrink: 0 }}
+              aria-label="Toggle sidebar"
             >
               <FaBars />
             </Button>
-            <div className="d-flex align-items-center">
-              <div className="paas-sidebar-brand-icon" style={{ width: '36px', height: '36px' }}>
-                <FaRocket style={{ fontSize: '1rem' }} />
+            {/* Desktop sidebar-toggle */}
+            <Button
+              variant="link"
+              className="paas-btn-ghost d-none d-lg-flex"
+              onClick={onToggleSidebar}
+              style={{ width: '36px', height: '36px', padding: '0', flexShrink: 0 }}
+              aria-label="Toggle sidebar"
+              title="Toggle sidebar"
+            >
+              <FaBars />
+            </Button>
+            {pageTitle && (
+              <div>
+                <h1 className="mb-0" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
+                  {pageTitle}
+                </h1>
               </div>
-              <div className="ms-3">
-                <div className="paas-header-brand" style={{ fontSize: '1.25rem' }}>
-                  Refactor AI
-                </div>
-                <small style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Intelligent Code Analysis</small>
-              </div>
-            </div>
+            )}
           </div>
 
           {/* Right Section - Actions */}
@@ -281,7 +323,7 @@ const Header = ({ sidebarCollapsed, onToggleSidebar }) => {
                         letterSpacing: '0.5px',
                         background: roleBadge.bgColor,
                         color: roleBadge.color,
-                        border: `1px solid ${roleBadge.color}40`
+                        border: `1px solid ${roleBadge.borderColor}`
                       }}>
                         {roleBadge.emoji} {roleBadge.label}
                       </span>
@@ -299,14 +341,15 @@ const Header = ({ sidebarCollapsed, onToggleSidebar }) => {
                 <Dropdown.Divider />
                 {/* Developer/Admin only links */}
                 {isDeveloper && (
-                  <>
-                    <Dropdown.Item onClick={() => navigate('/bugs')} className="d-flex align-items-center gap-2" style={{ color: 'var(--accent)' }}>
-                      <FaRocket /> Bug Reports
-                    </Dropdown.Item>
-                    <Dropdown.Item onClick={() => navigate('/admin/analytics')} className="d-flex align-items-center gap-2" style={{ color: 'var(--primary)' }}>
-                      <FaChartLine /> Analytics
-                    </Dropdown.Item>
-                  </>
+                  <Dropdown.Item onClick={() => navigate('/bugs')} className="d-flex align-items-center gap-2" style={{ color: 'var(--accent)' }}>
+                    <FaRocket /> Bug Reports
+                  </Dropdown.Item>
+                )}
+                {/* Admin-only links */}
+                {isAdmin && (
+                  <Dropdown.Item onClick={() => navigate('/admin/analytics')} className="d-flex align-items-center gap-2" style={{ color: 'var(--primary)' }}>
+                    <FaChartLine /> Analytics
+                  </Dropdown.Item>
                 )}
                 {/* Admin only links */}
                 {isAdmin && (

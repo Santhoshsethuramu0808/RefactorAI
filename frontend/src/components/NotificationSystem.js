@@ -4,7 +4,11 @@ import { Toast, ToastContainer } from 'react-bootstrap';
 const NotificationSystem = ({ notifications, removeNotification }) => {
   // Convert notifications array to individual toast components
   return (
-    <ToastContainer position="top-end" className="p-3" style={{ zIndex: 9999 }}>
+    <ToastContainer
+      position="top-end"
+      className="p-3"
+      style={{ position: 'fixed', top: '72px', right: '16px', zIndex: 9999 }}
+    >
       {notifications.map((notification) => (
         <Toast
           key={notification.id}
@@ -13,8 +17,8 @@ const NotificationSystem = ({ notifications, removeNotification }) => {
           delay={notification.duration || 5000}
           autohide
         >
-          <Toast.Body className="text-white">
-            {notification.message}
+          <Toast.Body className="text-white d-flex align-items-center justify-content-between gap-2">
+            <span>{notification.message}</span>
           </Toast.Body>
         </Toast>
       ))}

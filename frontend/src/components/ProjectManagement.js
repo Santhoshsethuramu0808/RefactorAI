@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Container, Row, Col, Button, Modal, Form, Badge } from 'react-bootstrap';
+import { Container, Row, Col, Button, Modal, Form, Badge, Spinner } from 'react-bootstrap';
 import {
   FaFolder, FaPlus, FaCalendarAlt, FaChevronRight, FaProjectDiagram,
-  FaEdit, FaTrash, FaSearch, FaCode
+  FaEdit, FaTrash, FaSearch, FaCode, FaGithub, FaStar, FaLock, FaGlobeAmericas,
+  FaExternalLinkAlt, FaCodeBranch
 } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import Layout from './Layout';
-import api, { clearApiCache, projectAPI } from '../services/api';
+import api, { clearApiCache, projectAPI, githubAPI } from '../services/api';
 import { LoadingOverlay } from './loading';
 import { useNotifications } from './NotificationSystem';
 
@@ -31,8 +32,65 @@ const ProjectManagement = () => {
   const [deletingProject, setDeletingProject] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  // GitHub repos tab
+  const [activeTab, setActiveTab] = useState('projects'); // 'projects' | 'github'
+  const [repos, setRepos] = useState([]);
+  const [reposLoading, setReposLoading] = useState(false);
+  const [repoSearch, setRepoSearch] = useState('');
+  const [reviewingPR, setReviewingPR] = useState(false);
+  const [showPRModal, setShowPRModal] = useState(false);
+  const [prForm, setPrForm] = useState({ owner: '', repo: '', pull_request_number: '', review_type: 'deep' });
+
   const navigate = useNavigate();
   const { addNotification } = useNotifications();
+
+  const fetchGithubRepos = useCallback(async () => {
+    setReposLoading(true);
+    try {
+      const res = await githubAPI.getRepositories(1, 100);
+      setRepos(res.data.repositories || []);
+    } catch (err) {
+      if (err.response?.status === 400) {
+        addNotification('Connect your GitHub account in Settings first.', 'warning');
+      } else {
+        addNotification('Failed to load GitHub repositories', 'danger');
+      }
+    } finally {
+      setReposLoading(false);
+    }
+  }, [addNotification]);
+
+  const handleTabChange = (tab) => {
+    setActiveTab(tab);
+    if (tab === 'github' && repos.length === 0) fetchGithubRepos();
+  };
+
+  const openPRReview = (repo) => {
+    const [owner, name] = repo.full_name.split('/');
+    setPrForm({ owner, repo: name, pull_request_number: '', review_type: 'deep' });
+    setShowPRModal(true);
+  };
+
+  const submitPRReview = async (e) => {
+    e.preventDefault();
+    if (!prForm.pull_request_number) return;
+    setReviewingPR(true);
+    try {
+      const res = await githubAPI.requestReview({
+        owner: prForm.owner,
+        repo: prForm.repo,
+        pull_request_number: parseInt(prForm.pull_request_number),
+        review_type: prForm.review_type,
+      });
+      addNotification(`PR review started! Review ID: ${res.data.review_id}`, 'success');
+      setShowPRModal(false);
+      navigate(`/review/${res.data.review_id}`);
+    } catch (err) {
+      addNotification(err.response?.data?.error || 'Failed to start PR review', 'danger');
+    } finally {
+      setReviewingPR(false);
+    }
+  };
 
   const fetchProjects = useCallback(async (clearCache = false) => {
     if (clearCache) clearApiCache('/projects');
@@ -146,17 +204,98 @@ const ProjectManagement = () => {
               Organize your code reviews into projects and workspaces.
             </p>
           </div>
-          <Button
-            className="paas-btn-primary d-flex align-items-center"
-            onClick={() => setShowCreateModal(true)}
-          >
-            <FaPlus className="me-2" />
-            New Project
-          </Button>
+          {activeTab === 'projects' && (
+            <Button className="paas-btn-primary d-flex align-items-center" onClick={() => setShowCreateModal(true)}>
+              <FaPlus className="me-2" />New Project
+            </Button>
+          )}
+          {activeTab === 'github' && (
+            <Button className="paas-btn-secondary d-flex align-items-center" onClick={fetchGithubRepos} disabled={reposLoading}>
+              {reposLoading ? <Spinner size="sm" className="me-2" /> : <FaGithub className="me-2" />}
+              Refresh
+            </Button>
+          )}
         </div>
 
+        {/* ── Tabs ─────────────────────────────────────────── */}
+        <div className="d-flex gap-2 mb-4">
+          {[
+            { key: 'projects', label: 'My Projects', icon: <FaFolder className="me-2" /> },
+            { key: 'github', label: 'GitHub Repos', icon: <FaGithub className="me-2" /> },
+          ].map(tab => (
+            <button
+              key={tab.key}
+              onClick={() => handleTabChange(tab.key)}
+              style={{
+                padding: '8px 20px',
+                borderRadius: 'var(--radius-md)',
+                border: activeTab === tab.key ? '2px solid var(--primary)' : '2px solid var(--outline-variant)',
+                background: activeTab === tab.key ? 'var(--primary-light)' : 'transparent',
+                color: activeTab === tab.key ? 'var(--primary)' : 'var(--text-muted)',
+                fontWeight: activeTab === tab.key ? 700 : 500,
+                cursor: 'pointer',
+                display: 'flex', alignItems: 'center',
+                transition: 'all 0.15s',
+              }}
+            >
+              {tab.icon}{tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* ── GitHub Repos Grid ────────────────────────────── */}
+        {activeTab === 'github' && (
+          <>
+            {reposLoading ? (
+              <div className="text-center py-5"><Spinner animation="border" variant="primary" /></div>
+            ) : repos.length === 0 ? (
+              <div className="paas-card text-center py-5">
+                <FaGithub size={48} className="text-muted mb-3" />
+                <h4>No GitHub repositories found</h4>
+                <p className="text-muted">Make sure your GitHub token is connected in Settings and has repo access.</p>
+                <Button className="paas-btn-secondary" onClick={fetchGithubRepos}>Try Again</Button>
+              </div>
+            ) : (
+              <>
+                <div className="mb-4" style={{ maxWidth: '400px' }}>
+                  <div className="position-relative">
+                    <FaSearch style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', zIndex: 2 }} />
+                    <Form.Control type="text" className="paas-input" placeholder="Search repositories..." value={repoSearch} onChange={e => setRepoSearch(e.target.value)} style={{ paddingLeft: '36px' }} />
+                  </div>
+                </div>
+                <Row className="g-4">
+                  {repos.filter(r => r.name.toLowerCase().includes(repoSearch.toLowerCase())).map((repo, i) => (
+                    <Col key={repo.id} lg={4} md={6}>
+                      <div className="paas-card h-100 paas-animate-slide-in" style={{ animationDelay: `${i * 30}ms` }}>
+                        <div className="d-flex justify-content-between align-items-start mb-2">
+                          <div className="d-flex align-items-center gap-2">
+                            {repo.private ? <FaLock size={13} className="text-warning" title="Private" /> : <FaGlobeAmericas size={13} className="text-success" title="Public" />}
+                            <span className="fw-bold" style={{ color: 'var(--text-primary)' }}>{repo.name}</span>
+                          </div>
+                          <a href={repo.html_url} target="_blank" rel="noreferrer" style={{ color: 'var(--text-muted)' }} title="Open on GitHub">
+                            <FaExternalLinkAlt size={12} />
+                          </a>
+                        </div>
+                        <p className="text-muted small mb-3" style={{ minHeight: '36px' }}>{repo.description || 'No description'}</p>
+                        <div className="d-flex align-items-center gap-3 mb-3" style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                          {repo.language && <span><FaCode size={11} className="me-1" />{repo.language}</span>}
+                          <span><FaStar size={11} className="me-1" />{repo.stargazers_count}</span>
+                          <span className="text-truncate">Updated {new Date(repo.updated_at).toLocaleDateString()}</span>
+                        </div>
+                        <Button className="paas-btn-primary w-100 d-flex align-items-center justify-content-center" size="sm" onClick={() => openPRReview(repo)}>
+                          <FaCodeBranch className="me-2" />Review a PR
+                        </Button>
+                      </div>
+                    </Col>
+                  ))}
+                </Row>
+              </>
+            )}
+          </>
+        )}
+
         {/* ── Search Bar ───────────────────────────────────── */}
-        {projects.length > 0 && (
+        {activeTab === 'projects' && projects.length > 0 && (
           <div className="mb-4 paas-animate-slide-in" style={{ maxWidth: '400px' }}>
             <div className="position-relative">
               <FaSearch
@@ -183,12 +322,12 @@ const ProjectManagement = () => {
         )}
 
         {/* ── Project Grid ─────────────────────────────────── */}
-        <Row className="g-4">
+        {activeTab === 'projects' && <Row className="g-4">
           {filteredProjects.length === 0 && !loading ? (
             <Col xs={12}>
               <div className="paas-card text-center py-5 paas-animate-slide-in">
-                <div className="mx-auto mb-4 bg-light rounded-circle d-flex align-items-center justify-content-center" style={{ width: '80px', height: '80px' }}>
-                  <FaProjectDiagram size={40} className="text-muted" />
+                <div className="mx-auto mb-4 rounded-circle d-flex align-items-center justify-content-center" style={{ width: '80px', height: '80px', background: 'var(--surface-container-high)', color: 'var(--text-muted)' }}>
+                  <FaProjectDiagram size={40} />
                 </div>
                 {searchQuery.trim() ? (
                   <>
@@ -219,7 +358,7 @@ const ProjectManagement = () => {
                 >
                   {/* Top row: folder icon + action buttons */}
                   <div className="d-flex justify-content-between align-items-start mb-3">
-                    <div className="paas-nav-icon bg-primary bg-opacity-10 text-primary">
+                    <div className="paas-nav-icon" style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}>
                       <FaFolder />
                     </div>
                     <div className="d-flex align-items-center gap-2" onClick={(e) => e.stopPropagation()}>
@@ -293,8 +432,39 @@ const ProjectManagement = () => {
               </Col>
             ))
           )}
-        </Row>
+        </Row>}
       </Container>
+
+      {/* ── PR Review Modal ──────────────────────────────────── */}
+      <Modal show={showPRModal} onHide={() => !reviewingPR && setShowPRModal(false)} centered contentClassName="paas-card border-0 p-0 overflow-hidden">
+        <Modal.Header closeButton className="border-0 px-4 pt-4 pb-0">
+          <Modal.Title className="fw-bold text-primary"><FaCodeBranch className="me-2" />Review Pull Request</Modal.Title>
+        </Modal.Header>
+        <Form onSubmit={submitPRReview}>
+          <Modal.Body className="p-4">
+            <p className="text-muted mb-4">Enter the PR number from <strong>{prForm.owner}/{prForm.repo}</strong> to start an AI review.</p>
+            <Form.Group className="mb-3">
+              <Form.Label className="paas-label">Pull Request Number</Form.Label>
+              <Form.Control type="number" className="paas-input" placeholder="e.g. 42" min="1" value={prForm.pull_request_number} onChange={e => setPrForm({ ...prForm, pull_request_number: e.target.value })} required disabled={reviewingPR} autoFocus />
+            </Form.Group>
+            <Form.Group>
+              <Form.Label className="paas-label">Review Type</Form.Label>
+              <Form.Select className="paas-input" value={prForm.review_type} onChange={e => setPrForm({ ...prForm, review_type: e.target.value })} disabled={reviewingPR}>
+                <option value="quick">Quick Review</option>
+                <option value="deep">Deep Review</option>
+                <option value="security">Security Review</option>
+                <option value="performance">Performance Review</option>
+              </Form.Select>
+            </Form.Group>
+          </Modal.Body>
+          <Modal.Footer className="border-0 px-4 pb-4 pt-0">
+            <Button variant="ghost" onClick={() => setShowPRModal(false)} disabled={reviewingPR}>Cancel</Button>
+            <Button type="submit" className="paas-btn-primary" disabled={reviewingPR}>
+              {reviewingPR ? <><Spinner size="sm" className="me-2" />Starting...</> : 'Start AI Review'}
+            </Button>
+          </Modal.Footer>
+        </Form>
+      </Modal>
 
       {/* ── Create Project Modal ─────────────────────────────── */}
       <Modal

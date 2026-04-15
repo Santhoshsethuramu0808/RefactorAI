@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotifications } from '../components/NotificationSystem';
 import { Alert, Button } from 'react-bootstrap';
@@ -13,6 +13,8 @@ const Login = () => {
   const { login } = useAuth();
   const { addNotification } = useNotifications();
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromRegister = new URLSearchParams(location.search).get('registered') === '1';
 
   const getApiBaseUrl = () => {
     const configured = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
@@ -38,7 +40,9 @@ const Login = () => {
       // Fade-out transition before navigation
       setExiting(true);
       setTimeout(() => {
-        navigate(user.role === 'admin' ? '/admin' : '/dashboard');
+        // If just registered, add ?onboard=1 so Dashboard shows the wizard
+        const dest = user.role === 'admin' ? '/admin' : (fromRegister ? '/dashboard?onboard=1' : '/dashboard');
+        navigate(dest);
       }, 180);
     } catch (error) {
       const errorMessage = error.response?.data?.message || 'Login failed';

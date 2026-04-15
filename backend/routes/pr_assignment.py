@@ -69,6 +69,21 @@ def create_rule():
     doc = {'user_id': ObjectId(uid), **cleaned, 'created_at': now, 'updated_at': now}
     result = get_pr_assignment_rules_collection().insert_one(doc)
     doc['_id'] = result.inserted_id
+
+    # In-app notification for the user
+    try:
+        from utils.notifications import store_user_notification
+        assignee = cleaned.get('assignee_email') or 'unassigned'
+        store_user_notification(
+            user_id=uid,
+            title="PR Auto-Assign Rule Created",
+            message=f"Rule '{cleaned['name']}' will auto-assign '{cleaned['path_pattern']}' PRs to {assignee}.",
+            notification_type="pr_rule_created",
+            related_id=str(result.inserted_id),
+        )
+    except Exception:
+        pass
+
     return jsonify({'message': 'Rule created', 'rule': _serialize(doc)}), 201
 
 

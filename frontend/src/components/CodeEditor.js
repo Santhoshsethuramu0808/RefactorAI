@@ -1,14 +1,130 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
-import { Row, Col, Form, Button, Alert } from 'react-bootstrap';
+import { Row, Col, Form, Button, Alert, Dropdown } from 'react-bootstrap';
 
 import { useNotifications } from '../components/NotificationSystem';
 import Layout from './Layout';
 import { useOffline } from '../hooks/useOffline';
 import { useTheme } from '../contexts/ThemeContext';
-import { FaCode, FaUpload, FaSave, FaPaperPlane, FaCloud, FaCheck } from 'react-icons/fa';
+import { FaCode, FaUpload, FaSave, FaPaperPlane, FaCloud, FaCheck, FaLightbulb, FaFileArchive } from 'react-icons/fa';
 import { reviewAPI } from '../services/api';
+import api from '../services/api';
+
+// ── Review Templates ─────────────────────────────────────────────
+const TEMPLATES = [
+  {
+    label: '🔒 Security Audit',
+    language: 'python',
+    reviewType: 'security',
+    title: 'Security Audit',
+    code: `import sqlite3
+
+def get_user(username):
+    conn = sqlite3.connect('users.db')
+    cursor = conn.cursor()
+    # WARNING: SQL injection vulnerability
+    query = "SELECT * FROM users WHERE username = '" + username + "'"
+    cursor.execute(query)
+    return cursor.fetchone()
+
+def login(username, password):
+    user = get_user(username)
+    if user and user[2] == password:  # plain-text password comparison
+        return True
+    return False`,
+  },
+  {
+    label: '⚡ Performance Review',
+    language: 'python',
+    reviewType: 'performance',
+    title: 'Performance Review',
+    code: `def find_duplicates(items):
+    duplicates = []
+    for i in range(len(items)):
+        for j in range(len(items)):
+            if i != j and items[i] == items[j]:
+                if items[i] not in duplicates:
+                    duplicates.append(items[i])
+    return duplicates
+
+def process_records(records):
+    result = []
+    for record in records:
+        if record['active'] == True:
+            result = result + [record]  # creating new list each iteration
+    return result`,
+  },
+  {
+    label: '⚛️ React Component',
+    language: 'javascript',
+    reviewType: 'deep',
+    title: 'React Component Review',
+    code: `import React, { useState, useEffect } from 'react';
+
+function UserList() {
+  const [users, setUsers] = useState([]);
+
+  useEffect(() => {
+    fetch('/api/users')
+      .then(r => r.json())
+      .then(data => setUsers(data));
+  });  // missing dependency array — runs on every render
+
+  return (
+    <div>
+      {users.map(user => (
+        <div key={user.id}>  {/* consider unique key */}
+          <span dangerouslySetInnerHTML={{__html: user.name}} />
+        </div>
+      ))}
+    </div>
+  );
+}`,
+  },
+  {
+    label: '🐛 Bug Fix Review',
+    language: 'javascript',
+    reviewType: 'bugfix',
+    title: 'Bug Fix Review',
+    code: `async function fetchUserData(userId) {
+  const response = await fetch(\`/api/users/\${userId}\`);
+  const data = response.json();  // missing await
+  return data.user;
+}
+
+function calculateDiscount(price, discountPercent) {
+  if (discountPercent = 100) {  // assignment instead of comparison
+    return 0;
+  }
+  return price - (price / discountPercent);  // wrong formula
+}
+
+const arr = [1, 2, 3, 4, 5];
+for (var i = 0; i <= arr.length; i++) {  // off-by-one error
+  console.log(arr[i]);
+}`,
+  },
+  {
+    label: '🗄️ SQL Query',
+    language: 'sql',
+    reviewType: 'performance',
+    title: 'SQL Query Review',
+    code: `-- Find all orders with customer info
+SELECT *
+FROM orders o, customers c, order_items oi
+WHERE o.customer_id = c.id
+AND oi.order_id = o.id
+AND c.country = 'India'
+ORDER BY o.created_at DESC;
+
+-- Count orders per customer (slow approach)
+SELECT customer_id, COUNT(*)
+FROM orders
+GROUP BY customer_id
+HAVING COUNT(*) > 5;`,
+  },
+];
 
 const CodeEditor = () => {
   const [code, setCode] = useState('// Write your code here');
@@ -18,6 +134,9 @@ const CodeEditor = () => {
   const [isDraft, setIsDraft] = useState(false);
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [bulkLoading, setBulkLoading] = useState(false);
+  const [bulkResult, setBulkResult] = useState(null);
+  const zipInputRef = useRef();
   const [error, setError] = useState('');
   const [progress, setProgress] = useState(0);
   const [langAutoDetected, setLangAutoDetected] = useState(false);
@@ -115,6 +234,13 @@ const CodeEditor = () => {
     return best[1] >= 2 ? best[0] : null;
   }, []);
 
+  const applyTemplate = (tpl) => {
+    setCode(tpl.code);
+    setLanguage(tpl.language);
+    setReviewType(tpl.reviewType);
+    setTitle(tpl.title);
+  };
+
   const handleFileUpload = (e) => {
     const selectedFile = e.target.files[0];
     if (selectedFile) {
@@ -124,6 +250,28 @@ const CodeEditor = () => {
       const reader = new FileReader();
       reader.onload = (ev) => setCode(ev.target.result);
       reader.readAsText(selectedFile);
+    }
+  };
+
+  const handleZipUpload = async (e) => {
+    const zipFile = e.target.files[0];
+    if (!zipFile) return;
+    setBulkLoading(true);
+    setBulkResult(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', zipFile);
+      formData.append('review_type', reviewType);
+      const res = await api.post('/bulk-review/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setBulkResult(res.data);
+      addNotification(`Bulk review started: ${res.data.started?.length || 0} file(s) submitted`, 'success');
+    } catch (err) {
+      addNotification(err.response?.data?.error || 'Bulk upload failed', 'danger');
+    } finally {
+      setBulkLoading(false);
+      if (zipInputRef.current) zipInputRef.current.value = '';
     }
   };
 
@@ -223,7 +371,28 @@ const CodeEditor = () => {
             </h1>
             <p className="mb-0" style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>Write or paste your code for AI-powered review</p>
           </div>
-          <div className="d-flex align-items-center gap-3 mt-3 mt-md-0">
+          <div className="d-flex align-items-center gap-2 mt-3 mt-md-0 flex-wrap">
+            {/* Templates dropdown */}
+            <Dropdown>
+              <Dropdown.Toggle variant="outline-secondary" size="sm" id="template-dropdown">
+                <FaLightbulb className="me-1" />Templates
+              </Dropdown.Toggle>
+              <Dropdown.Menu>
+                {TEMPLATES.map((tpl) => (
+                  <Dropdown.Item key={tpl.label} onClick={() => applyTemplate(tpl)}>
+                    {tpl.label}
+                  </Dropdown.Item>
+                ))}
+              </Dropdown.Menu>
+            </Dropdown>
+
+            {/* Bulk ZIP upload */}
+            <Button variant="outline-info" size="sm" onClick={() => zipInputRef.current?.click()} disabled={bulkLoading}>
+              <FaFileArchive className="me-1" />
+              {bulkLoading ? 'Uploading…' : 'Bulk ZIP'}
+            </Button>
+            <input ref={zipInputRef} type="file" accept=".zip" style={{ display: 'none' }} onChange={handleZipUpload} />
+
             {/* Online Status */}
             <div className="paas-card" style={{ padding: 'var(--space-2) var(--space-4)', display: 'flex', alignItems: 'center' }}>
               <FaCloud className={`me-2 ${isOnline ? 'text-success' : 'text-warning'}`} />
@@ -249,6 +418,14 @@ const CodeEditor = () => {
               </div>
               <h5 className="mb-0 ms-3 fw-bold" style={{ color: 'var(--text-primary)' }}>Submission Details</h5>
             </div>
+
+            {bulkResult && (
+              <Alert variant="success" dismissible onClose={() => setBulkResult(null)} className="mb-3">
+                <strong>Bulk review started:</strong> {bulkResult.started?.length || 0} file(s) submitted for review.
+                {bulkResult.skipped?.length > 0 && ` ${bulkResult.skipped.length} skipped.`}
+                {' '}<a href="/review-history" className="alert-link">View in Review History →</a>
+              </Alert>
+            )}
 
             {error && (
               <Alert variant="danger" className="mb-4" style={{
