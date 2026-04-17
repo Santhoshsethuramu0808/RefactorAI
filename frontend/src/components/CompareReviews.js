@@ -88,6 +88,15 @@ const CompareReviews = () => {
     }));
   }, [reviewA, reviewB]);
 
+  // Determine which review is the winner (higher overall score)
+  const winnerSide = useMemo(() => {
+    if (!reviewA || !reviewB) return null;
+    const sa = scoreOf(reviewA, 'overall_score');
+    const sb = scoreOf(reviewB, 'overall_score');
+    if (sa === sb) return null;
+    return sa > sb ? 'A' : 'B';
+  }, [reviewA, reviewB]);
+
   const renderSelect = (label, value, onChange, excludeId) => (
     <Form.Group>
       <Form.Label className="fw-semibold">{label}</Form.Label>
@@ -104,14 +113,21 @@ const CompareReviews = () => {
     </Form.Group>
   );
 
-  const reviewCard = (review, label) => {
+  const reviewCard = (review, label, side) => {
     if (!review) return null;
     const score = scoreOf(review, 'overall_score');
     const color = score >= 80 ? 'var(--success)' : score >= 60 ? 'var(--warning)' : 'var(--danger)';
+    const isWinner = winnerSide === side;
     return (
-      <Card className="h-100">
+      <Card className="h-100" style={isWinner ? {
+        border: '2px solid var(--success)',
+        boxShadow: '0 0 0 4px color-mix(in srgb, var(--success) 15%, transparent)',
+      } : {}}>
         <Card.Header className="d-flex justify-content-between align-items-center">
-          <span className="fw-bold">{label}</span>
+          <span className="fw-bold">
+            {label}
+            {isWinner && <Badge bg="success" className="ms-2" style={{ fontSize: '0.7rem' }}>Winner</Badge>}
+          </span>
           <Badge style={{ background: color, color: '#0c1230', fontSize: '1rem', padding: '6px 12px' }}>{score}/100</Badge>
         </Card.Header>
         <Card.Body>
@@ -157,8 +173,8 @@ const CompareReviews = () => {
           {reviewA && reviewB && (
             <>
               <Row className="mb-4 g-3">
-                <Col md={6}>{reviewCard(reviewA, 'Review A — Baseline')}</Col>
-                <Col md={6}>{reviewCard(reviewB, 'Review B — Comparison')}</Col>
+                <Col md={6}>{reviewCard(reviewA, 'Review A — Baseline', 'A')}</Col>
+                <Col md={6}>{reviewCard(reviewB, 'Review B — Comparison', 'B')}</Col>
               </Row>
 
               {/* Delta table */}

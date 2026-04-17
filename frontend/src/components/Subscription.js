@@ -21,7 +21,6 @@ import {
   Row,
   Col,
   Button,
-  Badge,
   Table,
   Modal
 } from 'react-bootstrap';

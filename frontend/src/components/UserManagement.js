@@ -47,7 +47,7 @@ const UserManagement = () => {
       fetchUsers();
       addNotification('User updated successfully', 'success');
     } catch (error) {
-      const errorMessage = error.response?.data?.message || 'Failed to update user';
+      const errorMessage = error.response?.data?.error || error.response?.data?.message || 'Failed to update user';
       setError(errorMessage);
       addNotification(errorMessage, 'danger');
     }
@@ -60,7 +60,7 @@ const UserManagement = () => {
         fetchUsers();
         addNotification('User deleted successfully', 'success');
       } catch (error) {
-        const errorMessage = error.response?.data?.message || 'Failed to delete user';
+        const errorMessage = error.response?.data?.error || error.response?.data?.message || 'Failed to delete user';
         addNotification(errorMessage, 'danger');
       }
     }

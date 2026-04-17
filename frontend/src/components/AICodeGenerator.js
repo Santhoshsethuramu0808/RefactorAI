@@ -105,6 +105,12 @@ const AICodeGenerator = () => {
       return;
     }
 
+    // Reject absolute paths (backend expects repo-relative paths like "src/utils/helper.py")
+    if (filePath.trim().startsWith('/') || filePath.trim().startsWith('\\')) {
+      addNotification('File path must be relative (e.g. src/utils/helper.py), not starting with /', 'danger');
+      return;
+    }
+
     setIsPushing(true);
 
     try {

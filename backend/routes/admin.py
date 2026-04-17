@@ -534,6 +534,103 @@ def stream_logs():
         }
     )
 
+@admin_bp.route('/api-keys', methods=['GET'])
+@jwt_required()
+@role_required('admin')
+def admin_list_api_keys():
+    """
+    GET /api/admin/api-keys
+    List ALL users' API keys with usage stats for admin oversight.
+    Supports ?user_id=, ?status=active|expired|all, ?page=, ?per_page=
+    """
+    from utils.mongodb_utils import get_api_keys_collection, get_db
+    from bson import ObjectId
+
+    status_filter = request.args.get('status', 'all')   # active | expired | all
+    user_filter   = request.args.get('user_id', '')
+    page          = max(1, request.args.get('page', 1, type=int))
+    per_page      = min(100, request.args.get('per_page', 25, type=int))
+
+    now   = datetime.utcnow()
+    query = {}
+
+    if status_filter == 'active':
+        query['is_active'] = True
+        query['$or'] = [{'expires_at': None}, {'expires_at': {'$gt': now}}]
+    elif status_filter == 'expired':
+        query['$or'] = [
+            {'is_active': False},
+            {'expires_at': {'$lte': now}},
+        ]
+
+    if user_filter:
+        try:
+            query['user_id'] = ObjectId(user_filter)
+        except Exception:
+            return jsonify({'error': 'Invalid user_id'}), 400
+
+    col   = get_api_keys_collection()
+    total = col.count_documents(query)
+    keys  = list(col.find(query, {'key_hash': 0})
+                    .skip((page - 1) * per_page)
+                    .limit(per_page)
+                    .sort('created_at', -1))
+
+    # Enrich with user email
+    users_col = get_db().users
+    user_cache = {}
+    result = []
+    for k in keys:
+        uid = str(k['user_id'])
+        if uid not in user_cache:
+            u = users_col.find_one({'_id': k['user_id']}, {'email': 1})
+            user_cache[uid] = u.get('email', uid) if u else uid
+        expires_at = k.get('expires_at')
+        is_expired = bool(expires_at and expires_at <= now)
+        result.append({
+            'id':           str(k['_id']),
+            'user_id':      uid,
+            'user_email':   user_cache[uid],
+            'name':         k.get('name', ''),
+            'key_prefix':   k.get('key_prefix', ''),
+            'is_active':    k.get('is_active', True),
+            'is_expired':   is_expired,
+            'usage_count':  k.get('usage_count', 0),
+            'last_used_at': k['last_used_at'].isoformat() if k.get('last_used_at') else None,
+            'created_at':   k['created_at'].isoformat(),
+            'expires_at':   expires_at.isoformat() if expires_at else None,
+        })
+
+    return jsonify({
+        'api_keys': result,
+        'total':    total,
+        'page':     page,
+        'per_page': per_page,
+        'pages':    (total + per_page - 1) // per_page,
+    }), 200
+
+
+@admin_bp.route('/api-keys/<key_id>', methods=['DELETE'])
+@jwt_required()
+@role_required('admin')
+def admin_revoke_api_key(key_id):
+    """Force-revoke any user's API key (admin only)."""
+    from utils.mongodb_utils import get_api_keys_collection
+    from bson import ObjectId
+    try:
+        oid = ObjectId(key_id)
+    except Exception:
+        return jsonify({'error': 'Invalid key ID'}), 400
+
+    res = get_api_keys_collection().update_one(
+        {'_id': oid},
+        {'$set': {'is_active': False}}
+    )
+    if res.matched_count == 0:
+        return jsonify({'error': 'Key not found'}), 404
+    return jsonify({'message': 'API key revoked by admin'}), 200
+
+
 def add_log_event(event_type, message, user_id=None, details=None):
     """
     Add a log event to the queue for SSE streaming

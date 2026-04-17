@@ -92,6 +92,7 @@ const ScheduledReviews = lazy(() => import('./components/ScheduledReviews'));
 const PRAssignment = lazy(() => import('./components/PRAssignment'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
 const ApiKeys = lazy(() => import('./components/ApiKeys'));
+const AdminApiKeys = lazy(() => import('./components/AdminApiKeys'));
 const CompareReviews = lazy(() => import('./components/CompareReviews'));
 const Teams = lazy(() => import('./components/Teams'));
 
@@ -128,6 +129,7 @@ function App() {
                   <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
                   <Route path="/settings" element={<PrivateRoute><Settings /></PrivateRoute>} />
                   <Route path="/admin/logs" element={<AdminRoute><AdminLogs /></AdminRoute>} />
+                  <Route path="/admin/api-keys" element={<AdminRoute><AdminApiKeys /></AdminRoute>} />
                   <Route path="/ai-generator" element={<PrivateRoute><AICodeGenerator /></PrivateRoute>} />
                   <Route path="/projects/:id" element={<PrivateRoute><ProjectDetail /></PrivateRoute>} />
                   <Route path="/projects" element={<PrivateRoute><ProjectManagement /></PrivateRoute>} />

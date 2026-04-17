@@ -96,6 +96,7 @@ const PRAssignment = () => {
   };
 
   const handleDelete = async (id) => {
+    if (!window.confirm('Delete this assignment rule? This cannot be undone.')) return;
     setDeleting(id);
     try {
       await prAssignmentAPI.deleteRule(id);

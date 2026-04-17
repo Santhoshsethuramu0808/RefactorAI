@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Container, Row, Col, Card, Form, Button, Tabs, Tab, Alert } from 'react-bootstrap';
 import Editor from '@monaco-editor/react';
-import { api } from '../services/api';
+import api from '../services/api';
 import { FaCube, FaWandMagicSparkles, FaCopy } from 'react-icons/fa';
 
 const UICodeGenerator = () => {

@@ -45,7 +45,7 @@ const QualityTrend = React.memo(({ submissions }) => {
   const last = points[points.length - 1];
   const first = points[0];
   const trend = last - first;
-  const trendColor = trend >= 0 ? '#22c55e' : '#ef4444';
+  const trendColor = trend >= 0 ? 'var(--success)' : 'var(--danger)';
 
   return (
     <div className="paas-card mb-4" style={{ padding: '16px 20px' }}>
@@ -61,16 +61,16 @@ const QualityTrend = React.memo(({ submissions }) => {
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ marginTop: '8px', overflow: 'visible' }}>
         <defs>
           <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#6366f1" stopOpacity="0.25" />
-            <stop offset="100%" stopColor="#6366f1" stopOpacity="0.02" />
+            <stop offset="0%" style={{ stopColor: 'var(--primary)', stopOpacity: 0.25 }} />
+            <stop offset="100%" style={{ stopColor: 'var(--primary)', stopOpacity: 0.02 }} />
           </linearGradient>
         </defs>
         <path d={fillD} fill="url(#trendGrad)" />
-        <path d={pathD} fill="none" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d={pathD} fill="none" style={{ stroke: 'var(--primary)' }} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         {points.map((v, i) => (
-          <circle key={i} cx={toX(i)} cy={toY(v)} r="3" fill="#6366f1" />
+          <circle key={i} cx={toX(i)} cy={toY(v)} r="3" style={{ fill: 'var(--primary)' }} />
         ))}
-        <text x={toX(points.length - 1)} y={toY(last) - 6} textAnchor="middle" fontSize="10" fill="#6366f1" fontWeight="700">{last}</text>
+        <text x={toX(points.length - 1)} y={toY(last) - 6} textAnchor="middle" fontSize="10" style={{ fill: 'var(--primary)' }} fontWeight="700">{last}</text>
       </svg>
     </div>
   );

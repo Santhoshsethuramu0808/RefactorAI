@@ -44,7 +44,7 @@ def _get_user_id_from_request():
     Returns None if neither is present or valid.
     """
     from routes.api_keys import verify_api_key as _verify_api_key
-    from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
+    from flask_jwt_extended import verify_jwt_in_request
 
     api_key_header = request.headers.get('X-API-Key', '').strip()
     if api_key_header:
@@ -52,7 +52,7 @@ def _get_user_id_from_request():
 
     try:
         verify_jwt_in_request()
-        return get_jwt_identity()
+        return get_jwt_identity()  # uses the normalised wrapper defined above
     except Exception:
         return None
 

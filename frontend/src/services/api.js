@@ -301,6 +301,9 @@ export const adminAPI = {
   deleteUser: (userId) => api.delete(`/admin/users/${userId}`),
   getAnalytics: () => api.get('/admin/analytics'),
   getUserReport: (userId) => api.get(`/admin/reports/users/${userId}`),
+  getHealth: () => api.get('/admin/health'),
+  getApiKeys: (params = {}) => api.get('/admin/api-keys', { params }),
+  revokeApiKey: (keyId) => api.delete(`/admin/api-keys/${keyId}`),
 };
 
 // GitHub API calls

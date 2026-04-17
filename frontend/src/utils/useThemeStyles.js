@@ -3,7 +3,6 @@
  * Ensures components use CSS variables instead of hardcoded colors for proper dark/light mode support
  */
 
-import { useEffect, useMemo } from 'react';
 
 /**
  * Generate theme-aware styles
@@ -62,5 +61,5 @@ export const createThemedStyle = (className, style = {}) => {
     .map(([key, value]) => `${key}: ${value};`)
     .join('; ');
 
-  return `${className ? className + ' ' : ''}{styleStr}`;
+  return `${className ? className + ' ' : ''}${styleStr}`;
 };

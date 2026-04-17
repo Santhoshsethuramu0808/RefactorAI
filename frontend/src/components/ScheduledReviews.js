@@ -116,6 +116,7 @@ const ScheduledReviews = () => {
   };
 
   const handleDelete = async (id) => {
+    if (!window.confirm('Delete this scheduled review? This cannot be undone.')) return;
     setDeleting(id);
     try {
       await schedulesAPI.delete(id);

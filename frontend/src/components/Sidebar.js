@@ -157,6 +157,7 @@ const Sidebar = ({ isCollapsed, showOnMobile }) => {
             <NavBtn path="/admin/users"      icon={FaUsers}      label="User Management"  style={{ color: 'var(--danger)' }} iconStyle={{ color: 'var(--danger)' }} />
             <NavBtn path="/admin/analytics"  icon={FaChartLine}  label="Analytics"        style={{ color: 'var(--danger)' }} iconStyle={{ color: 'var(--danger)' }} />
             <NavBtn path="/admin/tickets"    icon={FaFire}       label="Ticket Management" style={{ color: 'var(--danger)' }} iconStyle={{ color: 'var(--danger)' }} />
+            <NavBtn path="/admin/api-keys"  icon={FaKey}        label="API Key Monitor"   style={{ color: 'var(--danger)' }} iconStyle={{ color: 'var(--danger)' }} />
           </>
         )}
       </nav>

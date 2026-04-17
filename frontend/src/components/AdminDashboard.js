@@ -4,12 +4,13 @@ import { useNotifications } from '../components/NotificationSystem';
 import Layout from './Layout';
 import { adminAPI } from '../services/api';
 import { Row, Col, Card, Button, ListGroup, Badge, Table, Modal, Form } from 'react-bootstrap';
-import { FaChartBar, FaUsers, FaCode, FaHistory, FaSync, FaTerminal, FaWhatsapp } from 'react-icons/fa';
+import { FaChartBar, FaUsers, FaCode, FaHistory, FaSync, FaTerminal, FaWhatsapp, FaHeartbeat, FaCheckCircle, FaExclamationTriangle, FaTimesCircle } from 'react-icons/fa';
 import { formatToIST } from '../utils/dateUtils';
 
 const AdminDashboard = () => {
   const [analytics, setAnalytics] = useState({});
   const [recentActivity, setRecentActivity] = useState([]);
+  const [health, setHealth] = useState(null);
   const [showReportModal, setShowReportModal] = useState(false);
   const [reportData, setReportData] = useState({
     type: 'General Report',
@@ -33,9 +34,20 @@ const AdminDashboard = () => {
     }
   }, [addNotification]);
 
+  const fetchHealth = useCallback(async () => {
+    try {
+      const res = await adminAPI.getHealth();
+      setHealth(res.data);
+    } catch {
+      // health check failure is non-critical; show degraded state
+      setHealth({ status: 'error' });
+    }
+  }, []);
+
   useEffect(() => {
     fetchAnalytics();
-  }, [fetchAnalytics]);
+    fetchHealth();
+  }, [fetchAnalytics, fetchHealth]);
 
   const handleSendReportToDevs = () => {
     setShowReportModal(true);
@@ -180,6 +192,54 @@ const AdminDashboard = () => {
         </Col>
       </Row>
 
+      {/* System Health */}
+      {health && (() => {
+        const overall = health.status;
+        const statusIcon = overall === 'healthy'
+          ? <FaCheckCircle className="text-success" />
+          : overall === 'degraded'
+          ? <FaExclamationTriangle className="text-warning" />
+          : <FaTimesCircle className="text-danger" />;
+        const services = health.services || health.checks || {};
+        return (
+          <Row className="mb-4">
+            <Col>
+              <Card>
+                <Card.Header className="d-flex justify-content-between align-items-center">
+                  <h5 className="mb-0"><FaHeartbeat className="me-2 text-danger" />System Health</h5>
+                  <div className="d-flex align-items-center gap-2">
+                    {statusIcon}
+                    <span className="fw-semibold text-capitalize">{overall || 'Unknown'}</span>
+                    <Button variant="outline-secondary" size="sm" onClick={fetchHealth}><FaSync /></Button>
+                  </div>
+                </Card.Header>
+                <Card.Body>
+                  <Row>
+                    {Object.entries(services).map(([name, info]) => {
+                      const ok = (typeof info === 'object' ? info?.status : info) === 'healthy' ||
+                                 (typeof info === 'object' ? info?.status : info) === 'ok' ||
+                                 info === true;
+                      return (
+                        <Col key={name} md={3} sm={6} className="mb-2">
+                          <div className="d-flex align-items-center gap-2">
+                            {ok
+                              ? <FaCheckCircle className="text-success flex-shrink-0" />
+                              : <FaExclamationTriangle className="text-warning flex-shrink-0" />}
+                            <span className="text-capitalize" style={{ fontSize: '0.9rem' }}>
+                              {name.replace(/_/g, ' ')}
+                            </span>
+                          </div>
+                        </Col>
+                      );
+                    })}
+                  </Row>
+                </Card.Body>
+              </Card>
+            </Col>
+          </Row>
+        );
+      })()}
+
       <Row>
         <Col>
           <Card>
@@ -201,6 +261,11 @@ const AdminDashboard = () => {
                 <Col md={4}>
                   <Button variant="outline-info" className="w-100 mb-2" onClick={() => navigate('/admin/logs')}>
                     <FaTerminal className="me-2" />System Logs
+                  </Button>
+                </Col>
+                <Col md={4}>
+                  <Button variant="outline-primary" className="w-100 mb-2" onClick={() => navigate('/admin/api-keys')}>
+                    API Key Monitor
                   </Button>
                 </Col>
                 <Col md={4}>

@@ -282,6 +282,13 @@ const CodeEditor = () => {
       return;
     }
 
+    const codeSizeKB = new Blob([code]).size / 1024;
+    if (codeSizeKB > 50) {
+      setError(`Code is too large (${Math.round(codeSizeKB)} KB). Please keep submissions under 50 KB to avoid timeouts.`);
+      addNotification(`Code too large (${Math.round(codeSizeKB)} KB) — limit is 50 KB`, 'danger');
+      return;
+    }
+
     setLoading(true);
     setError('');
     setProgress(10);
@@ -633,9 +640,24 @@ const CodeEditor = () => {
                 </div>
                 <h5 className="mb-0 ms-3 fw-bold" style={{ color: 'var(--text-primary)' }}>Code Editor</h5>
               </div>
-              <span className="paas-badge paas-badge-info">
-                {language ? language.toUpperCase() : 'N/A'}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {(() => {
+                  const kb = Math.round(new Blob([code]).size / 1024 * 10) / 10;
+                  const warn = kb > 40;
+                  return (
+                    <span style={{
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      color: warn ? 'var(--warning)' : 'var(--text-muted)',
+                    }}>
+                      {kb} KB{warn ? ' ⚠ near limit' : ''}
+                    </span>
+                  );
+                })()}
+                <span className="paas-badge paas-badge-info">
+                  {language ? language.toUpperCase() : 'N/A'}
+                </span>
+              </div>
             </div>
             <div className="editor-shell" style={{ height: '600px' }}>
               <Editor

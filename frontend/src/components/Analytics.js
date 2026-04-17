@@ -39,7 +39,7 @@ const Analytics = () => {
         .sort((a, b) => b.count - a.count),
     };
   }, [rawAnalytics]);
-  const error = useMemo(() => (cacheError ? (cacheError.response?.data?.message || 'Failed to fetch analytics') : ''), [cacheError]);
+  const error = useMemo(() => (cacheError ? (cacheError.response?.data?.error || cacheError.response?.data?.message || 'Failed to fetch analytics') : ''), [cacheError]);
 
   // Fetch users for the dropdown separately (analytics endpoint returns aggregated data, not a user list)
   const fetchUsers = useCallback(async () => {
@@ -58,7 +58,7 @@ const Analytics = () => {
       const res = await adminAPI.getUserReport(userId);
       setUserReports(prev => ({ ...prev, [userId]: res.data }));
     } catch (error) {
-      const errorMessage = error.response?.data?.message || 'Failed to fetch user report';
+      const errorMessage = error.response?.data?.error || error.response?.data?.message || 'Failed to fetch user report';
       addNotification(errorMessage, 'danger');
     }
   };

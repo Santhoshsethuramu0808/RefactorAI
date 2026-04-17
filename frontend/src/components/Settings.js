@@ -132,7 +132,7 @@ const Settings = () => {
       }, 3000);
     } catch (error) {
       console.error('Error saving settings:', error);
-      setMessage(error.response?.data?.message || error.message || 'Failed to save settings. Please try again.');
+      setMessage(error.response?.data?.error || error.response?.data?.message || error.message || 'Failed to save settings. Please try again.');
       setMessageType('danger');
     } finally {
       setIsSaving(false);

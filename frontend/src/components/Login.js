@@ -45,7 +45,7 @@ const Login = () => {
         navigate(dest);
       }, 180);
     } catch (error) {
-      const errorMessage = error.response?.data?.message || 'Login failed';
+      const errorMessage = error.response?.data?.error || error.response?.data?.message || 'Login failed';
       setError(errorMessage);
       addNotification(errorMessage, 'danger');
       setLoading(false);

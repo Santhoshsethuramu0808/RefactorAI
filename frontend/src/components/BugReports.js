@@ -15,9 +15,7 @@ import {
   FaTimesCircle,
   FaUser,
   FaCalendar,
-  FaEdit,
   FaTrash,
-  FaArrowLeft,
   FaSpinner
 } from 'react-icons/fa';
 import {
@@ -29,7 +27,6 @@ import {
   Form,
   Badge,
   Modal,
-  Alert,
   Table,
   InputGroup
 } from 'react-bootstrap';
