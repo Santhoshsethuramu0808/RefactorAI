@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNotifications } from './NotificationSystem';
 import Layout from './Layout';
-import api, { clearApiCache } from '../services/api';
+import api, { clearApiCache, subscriptionAPI } from '../services/api';
 import {
   FaCrown,
   FaRocket,
@@ -40,7 +40,7 @@ const Subscription = () => {
   const fetchSubscription = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await api.get('/subscription/current');
+      const response = await subscriptionAPI.getCurrent();
       setSubscription(response.data);
     } catch (error) {
       console.error('Error fetching subscription:', error);
@@ -52,7 +52,7 @@ const Subscription = () => {
 
   const fetchPlans = useCallback(async () => {
     try {
-      const response = await api.get('/subscription/plans');
+      const response = await subscriptionAPI.getPlans();
       setPlans(response.data.plans);
     } catch (error) {
       console.error('Error fetching plans:', error);
@@ -61,7 +61,7 @@ const Subscription = () => {
 
   const fetchInvoices = useCallback(async () => {
     try {
-      const response = await api.get('/subscription/invoices');
+      const response = await subscriptionAPI.getInvoices();
       setInvoices(response.data.invoices || []);
     } catch (error) {
       console.error('Error fetching invoices:', error);
@@ -93,7 +93,7 @@ const Subscription = () => {
     setUpgrading(true);
     try {
       // Try Stripe checkout first
-      const res = await api.post('/subscription/checkout/create', { tier: selectedPlan });
+      const res = await subscriptionAPI.createCheckout(selectedPlan);
 
       if (res.data.checkout_url) {
         // Redirect to Stripe hosted checkout
@@ -101,11 +101,10 @@ const Subscription = () => {
         return; // page will navigate away
       }
 
-      // Development/fallback mode — Stripe not configured, use direct upgrade
-      if (res.data.development_mode) {
-        await api.post('/subscription/upgrade', { plan_name: selectedPlan });
+      // Demo mode — backend already applied the upgrade, just refresh UI
+      if (res.data.demo_mode || res.data.success) {
         clearApiCache('/subscription/');
-        addNotification(`Upgraded to ${selectedPlan} (dev mode — no payment processed)`, 'info');
+        addNotification(res.data.message || `Upgraded to ${selectedPlan} (demo mode)`, 'info');
         setShowUpgradeModal(false);
         fetchSubscription();
         fetchInvoices();
@@ -120,9 +119,7 @@ const Subscription = () => {
 
   const downloadInvoice = async (invoiceId) => {
     try {
-      const response = await api.get(`/subscription/invoices/${invoiceId}/pdf`, {
-        responseType: 'blob'
-      });
+      const response = await subscriptionAPI.getInvoicePdf(invoiceId);
 
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');

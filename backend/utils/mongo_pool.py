@@ -4,7 +4,6 @@ Optimized MongoDB Connection Pool with Connection Pooling and Caching
 import os
 from pymongo import MongoClient, ASCENDING, DESCENDING
 from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError
-from functools import lru_cache
 import threading
 from typing import Optional, Dict, Any
 from datetime import datetime, timedelta
@@ -17,7 +16,7 @@ DB_NAME = os.getenv('MONGODB_DB_NAME', 'ai_code_reviewer')
 
 # Connection pool settings
 MAX_POOL_SIZE = int(os.getenv('MONGO_MAX_POOL_SIZE', '50'))
-MIN_POOL_SIZE = int(os.getenv('MONGO_MIN_POOL_SIZE', '10'))
+MIN_POOL_SIZE = int(os.getenv('MONGO_MIN_POOL_SIZE', '0'))
 MAX_IDLE_TIME_MS = int(os.getenv('MONGO_MAX_IDLE_TIME_MS', '10000'))
 CONNECT_TIMEOUT_MS = int(os.getenv('MONGO_CONNECT_TIMEOUT_MS', '5000'))
 SERVER_SELECTION_TIMEOUT_MS = int(os.getenv('MONGO_SERVER_SELECTION_TIMEOUT_MS', '5000'))
@@ -135,11 +134,17 @@ def close_connection():
                 _local.client = None
 
 
-@lru_cache(maxsize=128)
 def get_collection_cached(collection_name: str):
     """
-    Get collection with LRU caching for frequently accessed collections.
-    This reduces the overhead of collection lookups.
+    Get collection from the current active database.
+
+    NOTE: lru_cache was intentionally removed here.  PyMongo Collection objects
+    hold a reference to the underlying socket pool.  If the connection is reset
+    (health-check failure → reconnect) the cached object becomes stale and
+    subsequent operations raise NetworkTimeout or OperationFailure.
+
+    Collection lookup is O(1) dictionary access inside PyMongo — the overhead
+    is negligible compared to the cost of an actual DB round-trip.
     """
     return get_db()[collection_name]
 
@@ -258,6 +263,48 @@ def get_ai_generations_collection():
 
 def get_logs_collection():
     return get_collection_cached('logs')
+
+def get_subscriptions_collection():
+    return get_collection_cached('subscriptions')
+
+def get_invoices_collection():
+    return get_collection_cached('invoices')
+
+def get_bug_reports_collection():
+    return get_collection_cached('bug_reports')
+
+def get_audit_logs_collection():
+    return get_collection_cached('audit_logs')
+
+def get_usage_logs_collection():
+    return get_collection_cached('usage_logs')
+
+def get_ui_generations_collection():
+    return get_collection_cached('ui_generations')
+
+def get_custom_rules_collection():
+    return get_collection_cached('custom_rules')
+
+def get_schedules_collection():
+    return get_collection_cached('schedules')
+
+def get_review_comments_collection():
+    return get_collection_cached('review_comments')
+
+def get_pr_assignment_rules_collection():
+    return get_collection_cached('pr_assignment_rules')
+
+def get_api_keys_collection():
+    return get_collection_cached('api_keys')
+
+def get_team_invites_collection():
+    return get_collection_cached('team_invites')
+
+def get_oauth_states_collection():
+    return get_collection_cached('oauth_states')
+
+def get_github_integrations_collection():
+    return get_collection_cached('github_integrations')
 
 
 # Cleanup on module unload (for production server restarts)

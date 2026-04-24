@@ -463,6 +463,8 @@ def get_submissions():
             created_at = review.get('created_at')
             completed_at = review.get('completed_at')
 
+            # Include scorecard so the frontend can render quality trend / scores
+            scorecard = review.get('scorecard') or {}
             formatted_submissions.append({
                 'id': review.get('id'),
                 'filename': review.get('filename') or review.get('title', ''),
@@ -470,6 +472,8 @@ def get_submissions():
                 'review_type': review.get('review_type', 'quick'),
                 'status': review.get('status', 'submitted'),
                 'error_message': review.get('error_message') or None,
+                'scorecard': scorecard,
+                'overall_score': scorecard.get('overall_score', 0) if scorecard else 0,
                 'created_at': created_at.strftime("%d %b %Y, %I:%M %p IST") if created_at and hasattr(created_at, 'strftime') else str(created_at) if created_at else None,
                 'completed_at': completed_at.strftime("%d %b %Y, %I:%M %p IST") if completed_at and hasattr(completed_at, 'strftime') else str(completed_at) if completed_at else None
             })
@@ -731,6 +735,7 @@ def chat_with_ai():
     data = request.get_json() or {}
     message = (data.get('message') or '').strip()
     code_context = (data.get('code_context') or '').strip()
+    review_context = (data.get('review_context') or '').strip()[:2000]  # brief summary, capped
 
     if not message:
         return jsonify({'error': 'Message is required'}), 400
@@ -762,6 +767,13 @@ def chat_with_ai():
         "Answer clearly and precisely. When relevant, suggest concrete code changes.",
     ]
 
+    if review_context:
+        prompt_parts.append(
+            "Here is a summary of the user's recent code reviews. "
+            "Use this for context to give more relevant, personalised advice."
+        )
+        prompt_parts.append(f"Recent review history:\n{review_context}")
+
     if code_context:
         prompt_parts.append(
             "Here is some code context provided by the user. Use it when answering, "
@@ -791,7 +803,7 @@ def chat_with_ai():
         return jsonify({'response': answer}), 200
     except Exception as e:
         # Log for debugging, but return a friendly message to the client
-        print(f"Error in /api/reviews/chat: {str(e)}")
+        logging.error(f"Error in /api/reviews/chat: {str(e)}")
         fallback = "Sorry, I couldn't process your request right now. Please try again later."
         return jsonify({'response': fallback}), 200
 
@@ -859,6 +871,81 @@ def export_reviews():
     except Exception as e:
         logger.exception(f"Unexpected error in export_reviews: {e}")
         return jsonify({'error': 'Failed to export reviews'}), 500
+
+
+@reviews_bp.route('/insights', methods=['GET'])
+@jwt_required()
+def get_personal_insights():
+    """
+    GET /api/reviews/insights
+    Returns personal analytics insights aggregated from the user's review history.
+    """
+    from collections import Counter
+    from bson import ObjectId
+    from utils.mongodb_utils import get_code_reviews_collection
+
+    uid = get_jwt_identity()
+
+    try:
+        reviews = list(
+            get_code_reviews_collection()
+            .find({'user_id': ObjectId(uid), 'status': 'completed', 'is_deleted': {'$ne': True}})
+            .sort('created_at', -1)
+            .limit(50)
+        )
+
+        if not reviews:
+            return jsonify({'insights': None}), 200
+
+        # Most reviewed language / type
+        langs = Counter(r.get('language', 'unknown') for r in reviews)
+        types = Counter(r.get('review_type', 'quick') for r in reviews)
+        top_lang = langs.most_common(1)[0]
+        top_type = types.most_common(1)[0]
+
+        # Score trend: last 5 vs prior 5
+        def _avg(rs):
+            scores = []
+            for r in rs:
+                sc = r.get('scorecard') or {}
+                vals = [v for v in sc.values() if isinstance(v, (int, float)) and v > 0]
+                if vals:
+                    scores.append(sum(vals) / len(vals))
+            return round(sum(scores) / len(scores)) if scores else 0
+
+        scored = [r for r in reviews if r.get('scorecard')]
+        recent_avg = _avg(scored[:5])
+        prev_avg   = _avg(scored[5:10])
+
+        # Most common suggestion type across last 20 reviews
+        stype_counter = Counter()
+        total_suggestions = 0
+        for r in reviews[:20]:
+            rr = r.get('review_result') or {}
+            for s in rr.get('aiSuggestions', []):
+                stype_counter[s.get('type') or s.get('severity') or 'general'] += 1
+                total_suggestions += 1
+
+        top_suggestion = stype_counter.most_common(1)[0] if stype_counter else ('general', 0)
+        n_recent = min(len(reviews), 20)
+
+        return jsonify({'insights': {
+            'total_reviews':           len(reviews),
+            'top_language':            top_lang[0],
+            'top_language_count':      top_lang[1],
+            'top_review_type':         top_type[0],
+            'top_review_type_count':   top_type[1],
+            'recent_avg_score':        recent_avg,
+            'prev_avg_score':          prev_avg,
+            'trend_delta':             recent_avg - prev_avg if scored[5:10] else 0,
+            'top_suggestion_type':     top_suggestion[0],
+            'top_suggestion_count':    top_suggestion[1],
+            'avg_suggestions_per_review': round(total_suggestions / n_recent) if n_recent else 0,
+        }}), 200
+
+    except Exception as e:
+        logger.exception(f"Error in get_personal_insights: {e}")
+        return jsonify({'error': 'Failed to fetch insights'}), 500
 
 
 @reviews_bp.route('/<review_id>', methods=['DELETE'])

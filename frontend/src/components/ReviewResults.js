@@ -8,7 +8,7 @@ import { Button, Alert } from 'react-bootstrap';
 import { useNotifications } from './NotificationSystem';
 import Layout from './Layout';
 import { useOffline } from '../hooks/useOffline';
-import { FaCode, FaLightbulb, FaCheck, FaCloud } from 'react-icons/fa';
+import { FaCode, FaLightbulb, FaCheck, FaCloud, FaSync, FaVial, FaCheckSquare, FaRegSquare } from 'react-icons/fa';
 import { reviewAPI } from '../services/api';
 import { formatToIST } from '../utils/dateUtils';
 import { LoadingOverlay } from './loading';
@@ -373,6 +373,30 @@ const ReviewResults = () => {
   const navigate = useNavigate();
   const { addNotification } = useNotifications();
 
+  // Mark-as-fixed state — persisted in localStorage per submission
+  const [fixedItems, setFixedItems] = useState(new Set());
+
+  useEffect(() => {
+    if (!submission?.id) return;
+    try {
+      const stored = JSON.parse(localStorage.getItem(`fixed_${submission.id}`) || '[]');
+      setFixedItems(new Set(stored));
+    } catch {
+      setFixedItems(new Set());
+    }
+  }, [submission?.id]);
+
+  const toggleFixed = useCallback((index) => {
+    if (!submission?.id) return;
+    setFixedItems(prev => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      localStorage.setItem(`fixed_${submission.id}`, JSON.stringify([...next]));
+      return next;
+    });
+  }, [submission?.id]);
+
   // Memoize filtered and sorted suggestions
   const filteredSuggestions = useMemo(() => {
     if (!review?.aiSuggestions) return [];
@@ -588,6 +612,39 @@ ${filteredSuggestions.map((s, i) =>
             <Scorecard scorecard={review.scorecard} />
           )}
 
+          {/* Test Suggestions */}
+          {review?.test_suggestions?.length > 0 && (
+            <div className="paas-card mb-4">
+              <div className="pb-2 d-flex align-items-center gap-2">
+                <FaVial style={{ color: 'var(--info)' }} />
+                <h5 className="mb-0" style={{ color: 'var(--text-primary)' }}>Test Suggestions</h5>
+                <span className="paas-badge paas-badge-info ms-1">{review.test_suggestions.length}</span>
+              </div>
+              <div className="d-flex flex-column gap-2 mt-2">
+                {review.test_suggestions.map((ts, i) => (
+                  <div key={i} style={{
+                    background: 'var(--surface-dim)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '8px',
+                    padding: '10px 14px',
+                  }}>
+                    <p className="mb-1 fw-semibold" style={{ fontSize: '0.88rem', color: 'var(--text-primary)' }}>
+                      {typeof ts === 'string' ? ts : ts.description}
+                    </p>
+                    {ts.example && (
+                      <pre className="mb-0 mt-1 p-2 rounded small" style={{
+                        background: 'var(--surface-code)', color: 'var(--code-text)',
+                        overflowX: 'auto', whiteSpace: 'pre-wrap', fontSize: '0.78rem',
+                      }}>
+                        {ts.example}
+                      </pre>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* AI Suggestions */}
           {review?.aiSuggestions && (
             <div className="paas-card mb-4">
@@ -611,16 +668,37 @@ ${filteredSuggestions.map((s, i) =>
                   <div className="row g-3">
                     {filteredSuggestions.map((suggestion, index) => (
                       <div key={index} className="col-md-6">
-                        <div className={`ai-suggestion-card severity-${suggestion.severity || 'info'}`}>
+                        <div
+                          className={`ai-suggestion-card severity-${suggestion.severity || 'info'}`}
+                          style={fixedItems.has(index) ? { opacity: 0.55, filter: 'grayscale(0.4)' } : {}}
+                        >
                           <div>
                             <div className="d-flex justify-content-between align-items-start mb-2">
                               <span className={`paas-badge paas-badge-${getSeverityColor(suggestion.severity)}`}>
                                 {suggestion.severity ? suggestion.severity.toUpperCase() : 'N/A'}
                               </span>
-                              {suggestion.line_number && (
-                                <small className="text-muted">Line {suggestion.line_number}</small>
-                              )}
+                              <div className="d-flex align-items-center gap-2">
+                                {suggestion.line_number && (
+                                  <small className="text-muted">Line {suggestion.line_number}</small>
+                                )}
+                                <button
+                                  onClick={() => toggleFixed(index)}
+                                  title={fixedItems.has(index) ? 'Mark as not fixed' : 'Mark as fixed'}
+                                  style={{
+                                    background: 'none', border: 'none', cursor: 'pointer', padding: 0,
+                                    color: fixedItems.has(index) ? 'var(--success)' : 'var(--text-muted)',
+                                    fontSize: '1rem', lineHeight: 1,
+                                  }}
+                                >
+                                  {fixedItems.has(index) ? <FaCheckSquare /> : <FaRegSquare />}
+                                </button>
+                              </div>
                             </div>
+                            {fixedItems.has(index) && (
+                              <div style={{ fontSize: '0.75rem', color: 'var(--success)', fontWeight: 600, marginBottom: '6px' }}>
+                                <FaCheck className="me-1" />Marked as fixed
+                              </div>
+                            )}
                             <h6 className="mb-2" style={{ color: 'var(--text-primary)' }}>{suggestion.type || 'General Issue'}</h6>
                             <p className="text-muted mb-2">{suggestion.description}</p>
                             {suggestion.explanation && (
@@ -669,6 +747,21 @@ ${filteredSuggestions.map((s, i) =>
                   onClick={handleDownloadReport}
                 >
                   Download Report
+                </Button>
+                <Button
+                  className="paas-btn paas-btn-secondary"
+                  size="lg"
+                  onClick={() => navigate('/editor', {
+                    state: {
+                      code: submission.code,
+                      language: submission.language,
+                      title: submission.title,
+                      reviewType: submission.reviewType,
+                    }
+                  })}
+                  title="Open this code in the editor for a new review"
+                >
+                  <FaSync className="me-1" />Re-Review
                 </Button>
                 <Button
                   className="paas-btn paas-btn-secondary"

@@ -102,7 +102,7 @@ def register():
                 notification_type="welcome",
             )
         except Exception as notif_error:
-            print(f"Failed to store welcome notification: {notif_error}")
+            logging.warning(f"Failed to store welcome notification: {notif_error}")
 
         return jsonify({
             'message': 'User registered successfully',
@@ -722,7 +722,7 @@ def change_password():
         try:
             send_password_change_confirmation_email(user.email, user.first_name)
         except Exception as email_error:
-            print(f"Failed to send password change confirmation email: {email_error}")
+            logging.warning(f"Failed to send password change confirmation email: {email_error}")
 
         return jsonify({
             'message': 'Password changed successfully. Please login again.'

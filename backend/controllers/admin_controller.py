@@ -79,14 +79,14 @@ class AdminController(BaseController):
 
             # Get users
             service = self._get_service()
-            users = service.get_all_users(
+            result = service.get_all_users(
                 limit=pagination['limit'],
                 skip=pagination['skip']
             )
 
             return self._success_response({
-                'users': users,
-                'total': len(users),
+                'users': result['users'],
+                'total': result['total'],
                 'limit': pagination['limit'],
                 'skip': pagination['skip']
             })

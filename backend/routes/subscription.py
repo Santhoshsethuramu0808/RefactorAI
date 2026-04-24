@@ -324,31 +324,60 @@ def stripe_webhook():
 @csrf_protected
 def create_checkout_session():
     """
-    Create Stripe checkout session for subscription upgrade
+    Create Stripe checkout session for subscription upgrade.
 
     POST /api/subscription/checkout/create
     Body: { tier: "pro" | "premium" }
 
-    Returns: { checkout_url, session_id } or development mode message
+    When STRIPE_SECRET_KEY is not set (demo / dev mode) the upgrade is
+    applied directly and { success, demo_mode } is returned — no Stripe
+    redirect needed and no second API call required from the frontend.
     """
     from services.stripe_webhook_service import stripe_webhook_service
 
     try:
         current_user_id = get_jwt_identity()
-        data = request.get_json()
+        data = request.get_json() or {}
 
-        tier = data.get('tier')
+        tier = (data.get('tier') or '').lower()
         if not tier:
             return jsonify({'error': 'tier is required'}), 400
-
-        if tier not in ['pro', 'premium']:
-            return jsonify({'error': 'Invalid tier'}), 400
+        if tier not in ('pro', 'premium'):
+            return jsonify({'error': 'Invalid tier. Must be "pro" or "premium"'}), 400
 
         result = stripe_webhook_service.create_checkout_session(current_user_id, tier)
 
-        # Handle development mode
+        # ── Demo / development mode ──────────────────────────────────────
+        # Stripe is not configured — upgrade the user directly so the demo
+        # works end-to-end without any Stripe credentials or second call.
         if result.get('development_mode'):
-            logging.debug(f"Subscription success: {result}")
+            upgrade_result = SubscriptionService.upgrade_subscription(current_user_id, tier)
+
+            # Best-effort in-app notification
+            try:
+                from utils.notifications import store_user_notification
+                old_tier = upgrade_result.get('previous_tier', 'free')
+                store_user_notification(
+                    user_id=str(current_user_id),
+                    title='Subscription Upgraded (Demo)',
+                    message=f'Your plan was upgraded from {old_tier.title()} to {tier.title()}. (Demo mode — no payment processed)',
+                    notification_type='subscription_upgraded',
+                )
+            except Exception:
+                pass
+
+            log_subscription_action(current_user_id, AuditAction.SUBSCRIPTION_UPGRADE, True,
+                                    {'tier': tier, 'method': 'demo'})
+
+            return jsonify({
+                'success': True,
+                'demo_mode': True,
+                'tier': tier,
+                'message': f'Upgraded to {tier.title()} (demo — no payment processed)',
+                'subscription': upgrade_result.get('subscription'),
+            }), 200
+
+        # ── Real Stripe checkout ─────────────────────────────────────────
         return jsonify(result), 200
 
     except (ValidationError, InvalidInputError, InvalidFormatError, LengthValidationError, ServiceValidationError) as e:
@@ -356,4 +385,5 @@ def create_checkout_session():
     except NotFoundError as e:
         return jsonify({'error': str(e)}), 404
     except Exception as e:
+        logging.exception('Unhandled error in create_checkout_session')
         return jsonify({'error': f'Failed to create checkout session: {str(e)}'}), 500

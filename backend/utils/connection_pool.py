@@ -21,7 +21,7 @@ class ConnectionPoolConfig:
 
     # Default pool settings
     MAX_POOL_SIZE = int(os.getenv('MONGO_MAX_POOL_SIZE', '100'))
-    MIN_POOL_SIZE = int(os.getenv('MONGO_MIN_POOL_SIZE', '10'))
+    MIN_POOL_SIZE = int(os.getenv('MONGO_MIN_POOL_SIZE', '0'))
     MAX_IDLE_TIME_MS = int(os.getenv('MONGO_MAX_IDLE_TIME_MS', '10000'))
     WAIT_QUEUE_TIMEOUT_MS = int(os.getenv('MONGO_WAIT_QUEUE_TIMEOUT_MS', '1000'))
     CONNECT_TIMEOUT_MS = int(os.getenv('MONGO_CONNECT_TIMEOUT_MS', '5000'))
@@ -96,11 +96,16 @@ class ConnectionPoolManager:
             # Test connection
             self._client.admin.command('ping')
 
-            print(f"✅ MongoDB connection pool initialized (max: {ConnectionPoolConfig.MAX_POOL_SIZE})")
+            import logging as _logging
+            _logging.getLogger('refactorai.connection_pool').info(
+                'MongoDB connection pool initialized (max: %d)', ConnectionPoolConfig.MAX_POOL_SIZE
+            )
 
         except (ConnectionFailure, ServerSelectionTimeoutError) as e:
-            print(f"❌ MongoDB connection failed: {str(e)}")
-            print("⚠️  Application will not function properly without MongoDB")
+            import logging as _logging
+            _logging.getLogger('refactorai.connection_pool').error(
+                'MongoDB connection pool failed: %s', e
+            )
             self._client = None
             self._db = None
 
@@ -188,7 +193,8 @@ class ConnectionPoolManager:
             self._client.close()
             self._client = None
             self._db = None
-            print("MongoDB connection pool closed")
+            import logging as _logging
+            _logging.getLogger('refactorai.connection_pool').info('MongoDB connection pool closed')
 
 
 # ============================================

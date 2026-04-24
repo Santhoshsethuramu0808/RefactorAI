@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import useDebounce from '../hooks/useDebounce';
 import { useNavigate } from 'react-router-dom';
 import { Button, Card, Alert, Row, Col, Badge, Table } from 'react-bootstrap';
-import { useNotifications } from '../components/NotificationSystem';
+import { useNotifications } from './NotificationSystem';
 import Layout from './Layout';
 import { ticketAPI } from '../services/api';
 import { FaTicketAlt, FaPlus, FaClock, FaCheckCircle, FaExclamationTriangle, FaSearch } from 'react-icons/fa';

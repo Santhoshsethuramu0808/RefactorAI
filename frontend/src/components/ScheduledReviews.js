@@ -134,8 +134,13 @@ const ScheduledReviews = () => {
     setRunning(id);
     try {
       const res = await schedulesAPI.runNow(id);
-      addNotification('Review started!', 'success');
-      navigate(`/review/${res.data.review_id}`);
+      if (res.data.skipped) {
+        addNotification('Code unchanged — skipping duplicate review. Edit the code to trigger a new review.', 'info');
+        setRunning(null);
+      } else {
+        addNotification('Review started!', 'success');
+        navigate(`/review/${res.data.review_id}`);
+      }
     } catch (err) {
       addNotification(err.response?.data?.error || 'Failed to run schedule', 'danger');
       setRunning(null);

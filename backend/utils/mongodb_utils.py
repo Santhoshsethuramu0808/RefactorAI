@@ -32,8 +32,14 @@ def get_db():
             connectTimeoutMS=int(os.getenv('MONGODB_CONNECT_TIMEOUT_MS', 10000)),
             socketTimeoutMS=int(os.getenv('MONGODB_SOCKET_TIMEOUT_MS', 30000)),
             maxPoolSize=int(os.getenv('MONGODB_MAX_POOL_SIZE', 50)),
-            minPoolSize=int(os.getenv('MONGODB_MIN_POOL_SIZE', 5)),
-            maxIdleTimeMS=int(os.getenv('MONGODB_MAX_IDLE_TIME_MS', 60000)),
+            # minPoolSize=0: do NOT maintain persistent connections proactively.
+            # A non-zero minPoolSize causes the PyMongo background task to
+            # continuously re-authenticate idle sockets against Atlas, producing
+            # NetworkTimeout errors in the logs whenever the network is slow.
+            # Connections are created on-demand and returned to the pool after use.
+            minPoolSize=0,
+            maxIdleTimeMS=int(os.getenv('MONGODB_MAX_IDLE_TIME_MS', 30000)),
+            heartbeatFrequencyMS=int(os.getenv('MONGODB_HEARTBEAT_FREQUENCY_MS', 60000)),
             retryWrites=True,
             retryReads=True,
         )

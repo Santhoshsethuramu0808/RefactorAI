@@ -38,9 +38,10 @@ async def get_async_client() -> 'AsyncIOMotorClient':
         _async_client = AsyncIOMotorClient(
             MONGODB_URI,
             maxPoolSize=50,
-            minPoolSize=10,
+            minPoolSize=0,
             connectTimeoutMS=5000,
             serverSelectionTimeoutMS=5000,
+            heartbeatFrequencyMS=60000,
             retryWrites=True,
             w='majority',
             tz_aware=True
@@ -141,7 +142,7 @@ class AsyncMongoOperations:
             'inserted_count': result.inserted_count,
             'modified_count': result.modified_count,
             'deleted_count': result.deleted_count,
-            'upserted_count': result.upserted_id
+            'upserted_count': result.upserted_count
         }
 
     @staticmethod

@@ -26,10 +26,10 @@ import { SkeletonCard, SkeletonList, LoadingOverlay } from './loading';
 const QualityTrend = React.memo(({ submissions }) => {
   const points = useMemo(() => {
     return [...submissions]
-      .filter(s => s.status === 'completed' && s.results?.scorecard?.overall_score != null)
+      .filter(s => s.status === 'completed' && (s.overall_score > 0 || s.scorecard?.overall_score > 0))
       .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
       .slice(-10)
-      .map(s => s.results.scorecard.overall_score);
+      .map(s => s.overall_score || s.scorecard?.overall_score || 0);
   }, [submissions]);
 
   if (points.length < 2) return null;
@@ -145,6 +145,15 @@ const Dashboard = () => {
   const fetchSubmissions = useCallback(() => {
     refetch();
   }, [refetch]);
+
+  
+  const [insights, setInsights] = useState(null);
+
+  useEffect(() => {
+    reviewAPI.getInsights()
+      .then(res => setInsights(res.data.insights || null))
+      .catch(() => {/* silently skip */});
+  }, []);
 
   const getLanguageColor = (lang) => {
     const colors = {
@@ -537,6 +546,71 @@ const Dashboard = () => {
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Personal Insights */}
+          {insights && (
+            <div className="paas-card paas-animate-slide-in mt-4" style={{ animationDelay: '400ms' }}>
+              <h5 className="fw-bold mb-3 d-flex align-items-center" style={{ color: 'var(--text-primary)' }}>
+                <FaLightbulb className="me-2" style={{ color: 'var(--warning)' }} />
+                Personal Insights
+              </h5>
+              <div className="d-flex flex-column gap-3">
+
+                {/* Score trend */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Score trend (last 5 reviews)</span>
+                  <span style={{
+                    fontWeight: 700, fontSize: '0.88rem',
+                    color: insights.trend_delta >= 0 ? 'var(--success)' : 'var(--danger)',
+                  }}>
+                    {insights.trend_delta >= 0 ? '↑' : '↓'} {Math.abs(insights.trend_delta)} pts
+                    {insights.recent_avg_score > 0 && (
+                      <span style={{ fontWeight: 400, color: 'var(--text-muted)', marginLeft: '6px', fontSize: '0.78rem' }}>
+                        (avg {insights.recent_avg_score}%)
+                      </span>
+                    )}
+                  </span>
+                </div>
+
+                {/* Top language */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Most reviewed language</span>
+                  <span style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--primary)', textTransform: 'capitalize' }}>
+                    {insights.top_language}
+                    <span style={{ fontWeight: 400, color: 'var(--text-muted)', marginLeft: '4px', fontSize: '0.78rem' }}>
+                      ({insights.top_language_count}×)
+                    </span>
+                  </span>
+                </div>
+
+                {/* Top review type */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Favourite review type</span>
+                  <span style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--accent)', textTransform: 'capitalize' }}>
+                    {insights.top_review_type}
+                  </span>
+                </div>
+
+                {/* Common issue */}
+                {insights.top_suggestion_type && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Most flagged issue type</span>
+                    <span style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--warning)', textTransform: 'capitalize' }}>
+                      {insights.top_suggestion_type}
+                    </span>
+                  </div>
+                )}
+
+                {/* Avg suggestions */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Avg suggestions/review</span>
+                  <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)' }}>
+                    {insights.avg_suggestions_per_review}
+                  </span>
+                </div>
+              </div>
             </div>
           )}
         </div>

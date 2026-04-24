@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { useNotifications } from '../components/NotificationSystem';
+import { useNotifications } from './NotificationSystem';
 import { Alert, Button } from 'react-bootstrap';
 import { FaUserPlus, FaUser, FaEnvelope, FaLock, FaCode, FaGoogle, FaGithub } from 'react-icons/fa';
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import useDebounce from '../hooks/useDebounce';
 import { Button, Card, Alert, Row, Col, Badge, Table, Form } from 'react-bootstrap';
-import { useNotifications } from '../components/NotificationSystem';
+import { useNotifications } from './NotificationSystem';
 import Layout from './Layout';
 import { ticketAPI } from '../services/api';
 import { FaTicketAlt, FaClock, FaCheckCircle, FaExclamationTriangle, FaSearch, FaWhatsapp } from 'react-icons/fa';

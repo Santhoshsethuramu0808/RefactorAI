@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { Row, Col, Form, Button, Alert, Dropdown } from 'react-bootstrap';
 
-import { useNotifications } from '../components/NotificationSystem';
+import { useNotifications } from './NotificationSystem';
 import Layout from './Layout';
 import { useOffline } from '../hooks/useOffline';
 import { useTheme } from '../contexts/ThemeContext';

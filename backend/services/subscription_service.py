@@ -4,6 +4,7 @@ As per flow.md specification
 """
 import os
 import secrets
+import logging
 from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 from decimal import Decimal
@@ -375,7 +376,7 @@ class SubscriptionService:
                 {'$set': {'pdf_path': pdf_path, 'pdf_generated': True}}
             )
         except Exception as e:
-            print(f"Failed to generate PDF: {str(e)}")
+            logging.warning(f"Failed to generate PDF: {str(e)}")
 
         return cls._invoice_to_dict(get_invoices_collection().find_one({'_id': inv_id}))
 

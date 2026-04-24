@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Form, Card, Alert, Row, Col } from 'react-bootstrap';
-import { useNotifications } from '../components/NotificationSystem';
+import { useNotifications } from './NotificationSystem';
 import Layout from './Layout';
 import { ticketAPI } from '../services/api';
 import { FaTicketAlt, FaPaperPlane, FaList } from 'react-icons/fa';

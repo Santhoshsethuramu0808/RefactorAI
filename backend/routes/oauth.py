@@ -6,6 +6,7 @@ from flask import Blueprint, request, jsonify, redirect
 from flask_jwt_extended import jwt_required, get_jwt_identity, create_access_token, create_refresh_token
 from datetime import timedelta
 import os
+import logging
 
 from services.oauth_service import OAuthService, OAuthProvider, exchange_one_time_code, store_oauth_tokens
 from utils.audit_logger import log_auth_action, AuditAction
@@ -99,19 +100,13 @@ def oauth_callback(provider):
         return redirect(redirect_url)
 
     except (ValidationError, InvalidInputError, InvalidFormatError, LengthValidationError, ServiceValidationError) as e:
-        import traceback
-        print(f"OAuth validation error: {e}")
-        traceback.print_exc()
+        logging.warning(f"OAuth validation error: {e}")
         return jsonify({'error': str(e)}), 400
     except AuthenticationError as e:
-        import traceback
-        print(f"OAuth authentication error: {e}")
-        traceback.print_exc()
+        logging.warning(f"OAuth authentication error: {e}")
         return jsonify({'error': str(e)}), 401
     except Exception as e:
-        import traceback
-        print(f"OAuth callback error: {e}")
-        traceback.print_exc()
+        logging.exception(f"OAuth callback error: {e}")
         if os.getenv('FLASK_ENV', '').lower() == 'development':
             return jsonify({'error': 'OAuth callback failed', 'details': str(e)}), 500
         return jsonify({'error': 'OAuth callback failed'}), 500

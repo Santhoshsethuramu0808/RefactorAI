@@ -75,7 +75,10 @@ def get_all_users():
         skip = (page - 1) * per_page
 
         # Use service layer to get users (with admin validation)
-        users = admin_service.get_all_users(limit=per_page, skip=skip, requester_id=current_user_id)
+        result = admin_service.get_all_users(limit=per_page, skip=skip, requester_id=current_user_id,
+                                             search=search)
+        users = result['users']
+        total = result['total']
 
         # Log admin access to user data (flow.md v1.3.0)
         from utils.audit_logger import log_admin_action
@@ -105,10 +108,6 @@ def get_all_users():
                 'created_at': created_at.isoformat() if created_at and hasattr(created_at, 'isoformat') else str(created_at) if created_at else None,
                 'last_login_at': last_login_at.isoformat() if last_login_at and hasattr(last_login_at, 'isoformat') else None
             })
-
-        # Get total count (would need a separate method or refactor)
-        # For now, we'll return the count of users returned
-        total = len(users)
 
         return jsonify({
             'users': users_response,

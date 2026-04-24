@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNotifications } from '../components/NotificationSystem';
+import { useNotifications } from './NotificationSystem';
 import Layout from './Layout';
 import { adminAPI } from '../services/api';
 import { Row, Col, Card, Button, Table, Badge, Modal, Form, Alert } from 'react-bootstrap';

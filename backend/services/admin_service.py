@@ -39,12 +39,15 @@ class AdminService(BaseService):
         if user.get('is_active') is False:
             raise ForbiddenError("Admin account is not active")
 
-    def get_all_users(self, limit: int = None, skip: int = None, requester_id: str = None) -> List[Dict[str, Any]]:
-        """Get all users (admin only)"""
+    def get_all_users(self, limit: int = None, skip: int = None, requester_id: str = None,
+                      search: str = None) -> Dict[str, Any]:
+        """Get all users (admin only). Returns dict with 'users' list and 'total' DB count."""
         self._validate_pagination(limit, skip)
         if requester_id:
             self._validate_admin_permission(requester_id)
-        return self.repository.get_all_users(limit, skip)
+        total = self.repository.count_users_total(search=search)
+        users = self.repository.get_all_users(limit, skip)
+        return {'users': users, 'total': total}
 
     def get_user_details(self, user_id: str) -> Dict[str, Any]:
         """Get detailed user information (admin only)"""
@@ -113,6 +116,9 @@ class AdminService(BaseService):
             raise NotFoundError("User not found")
 
         try:
+            # Count reviews before deletion so the audit log records the correct number
+            reviews_to_delete = self.review_repository.count_by_user_id(user_id)
+
             # Delete user's reviews first
             self.review_repository.delete_by_user_id(user_id)
 
@@ -123,7 +129,7 @@ class AdminService(BaseService):
 
             self._log_action("user_deleted_by_admin", self._get_current_user_id(), user_id, {
                 'deleted_user_email': user['email'],
-                'total_reviews_deleted': self.review_repository.count_by_user_id(user_id)
+                'total_reviews_deleted': reviews_to_delete
             })
 
             return True
@@ -233,7 +239,7 @@ class AdminService(BaseService):
         from bson import ObjectId
         from datetime import datetime
 
-        self._validate_pagination(per_page, per_page)
+        self._validate_pagination(page, per_page)
 
         collection = get_audit_logs_collection()
         skip = (page - 1) * per_page
@@ -395,27 +401,53 @@ class AdminService(BaseService):
             # Check recent errors
             error_status = self._check_recent_errors()
 
+            def _pct_ok(val, threshold=90):
+                """Return 'healthy'/'degraded' for a numeric percentage, or 'healthy' if unavailable."""
+                if val is None:
+                    return 'healthy'
+                try:
+                    return 'healthy' if float(val) < threshold else 'degraded'
+                except (ValueError, TypeError):
+                    return 'healthy'
+
+            services = {
+                'database':    'healthy' if db_status['healthy'] else 'unhealthy',
+                'api_service': 'healthy' if api_status['healthy'] else 'unhealthy',
+                'cpu':         _pct_ok(resource_status.get('cpu_usage')),
+                'memory':      _pct_ok(resource_status.get('memory_usage')),
+                'disk':        _pct_ok(resource_status.get('disk_usage')),
+                'errors':      'healthy' if error_status.get('critical_errors', 0) == 0 else 'degraded',
+            }
+
+            all_healthy = all(v == 'healthy' for v in services.values())
+            any_unhealthy = any(v == 'unhealthy' for v in services.values())
+            overall = 'healthy' if all_healthy else ('unhealthy' if any_unhealthy else 'degraded')
+
             return {
-                'database': {
-                    'status': 'healthy' if db_status['healthy'] else 'unhealthy',
-                    'response_time': db_status['response_time'],
-                    'last_check': db_status['last_check']
+                'status': overall,
+                'services': services,
+                'details': {
+                    'database': {
+                        'status': 'healthy' if db_status['healthy'] else 'unhealthy',
+                        'response_time': db_status['response_time'],
+                        'last_check': db_status['last_check'],
+                    },
+                    'api_service': {
+                        'status': 'healthy' if api_status['healthy'] else 'unhealthy',
+                        'uptime': api_status['uptime'],
+                        'last_check': api_status['last_check'],
+                    },
+                    'system_resources': {
+                        'cpu_usage': resource_status['cpu_usage'],
+                        'memory_usage': resource_status['memory_usage'],
+                        'disk_usage': resource_status['disk_usage'],
+                    },
+                    'error_status': {
+                        'critical_errors': error_status['critical_errors'],
+                        'warning_count': error_status['warning_count'],
+                        'last_24h': error_status['last_24h'],
+                    },
                 },
-                'api_service': {
-                    'status': 'healthy' if api_status['healthy'] else 'unhealthy',
-                    'uptime': api_status['uptime'],
-                    'last_check': api_status['last_check']
-                },
-                'system_resources': {
-                    'cpu_usage': resource_status['cpu_usage'],
-                    'memory_usage': resource_status['memory_usage'],
-                    'disk_usage': resource_status['disk_usage']
-                },
-                'error_status': {
-                    'critical_errors': error_status['critical_errors'],
-                    'warning_count': error_status['warning_count'],
-                    'last_24h': error_status['last_24h']
-                }
             }
         except Exception as error:
             raise ServiceError(f"Health check failed: {str(error)}")
@@ -458,7 +490,7 @@ class AdminService(BaseService):
 
     def get_all(self, limit: int = None, skip: int = None) -> List[Dict[str, Any]]:
         """Get all entities with optional pagination"""
-        return self.get_all_users(limit, skip)
+        return self.get_all_users(limit, skip)['users']
 
     def get_by_id(self, entity_id: str) -> Optional[Dict[str, Any]]:
         """Get entity by ID"""
@@ -538,39 +570,37 @@ class AdminService(BaseService):
     def _check_api_service_status(self) -> Dict[str, Any]:
         """Check API service status"""
         try:
-            # Implement API health check
+            import time
+            uptime_seconds = round(time.time() - self._start_time) if hasattr(self, '_start_time') else None
             return {
                 'healthy': True,
-                'uptime': '99.9%',
+                'uptime': uptime_seconds,
                 'last_check': get_current_ist_time().isoformat()
             }
         except Exception:
             return {
                 'healthy': False,
-                'uptime': '0%',
+                'uptime': None,
                 'last_check': get_current_ist_time().isoformat()
             }
 
     def _check_system_resources(self) -> Dict[str, Any]:
-        """Check system resource usage"""
+        """Check system resource usage — returns numeric percentages"""
         try:
-            # Get system resource usage
             import psutil
-
-            cpu_usage = psutil.cpu_percent()
-            memory = psutil.virtual_memory()
-            disk = psutil.disk_usage('/')
-
+            cpu_usage    = psutil.cpu_percent(interval=0.1)
+            memory       = psutil.virtual_memory()
+            disk         = psutil.disk_usage('/')
             return {
-                'cpu_usage': f"{cpu_usage}%",
-                'memory_usage': f"{memory.percent}%",
-                'disk_usage': f"{disk.percent}%"
+                'cpu_usage':    round(cpu_usage, 1),
+                'memory_usage': round(memory.percent, 1),
+                'disk_usage':   round(disk.percent, 1),
             }
         except Exception:
             return {
-                'cpu_usage': 'N/A',
-                'memory_usage': 'N/A',
-                'disk_usage': 'N/A'
+                'cpu_usage':    None,
+                'memory_usage': None,
+                'disk_usage':   None,
             }
 
     def _check_recent_errors(self) -> Dict[str, Any]:

@@ -84,6 +84,7 @@ const ReviewHistory = () => {
   const [sharing, setSharing]     = useState({});
   const [searchQuery, setSearchQuery] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [groupByFile, setGroupByFile] = useState(false);
   const navigate = useNavigate();
   const { addNotification } = useNotifications();
 
@@ -102,7 +103,9 @@ const ReviewHistory = () => {
           status:       sub.status,
           createdAt:    sub.created_at,
           completedAt:  sub.completed_at,
-          scorecard:    sub.scorecard,
+          // scorecard and overall_score are now included by the backend
+          scorecard:    sub.scorecard || {},
+          overallScore: sub.overall_score || 0,
           errorMessage: sub.error_message || null,
           version:      1,
         }))
@@ -358,11 +361,123 @@ const ReviewHistory = () => {
             <FaDownload size={11} />
             {exporting ? 'Exporting...' : 'Export CSV'}
           </Button>
+
+          {/* Group by file toggle */}
+          <button
+            className={`paas-filter-btn ${groupByFile ? 'active' : ''}`}
+            onClick={() => setGroupByFile(g => !g)}
+            title="Group reviews by filename"
+          >
+            <FaFileCode size={11} className="me-1" />By File
+          </button>
         </div>
       </div>
 
+      {/* ── By-File Grouped View ────────────────────────────── */}
+      {groupByFile && sorted.length > 0 && (() => {
+        // Group completed, scored submissions by filename
+        const groups = {};
+        sorted.forEach(s => {
+          const key = s.title || 'Untitled';
+          if (!groups[key]) groups[key] = [];
+          groups[key].push(s);
+        });
+
+        return (
+          <div className="d-flex flex-column gap-4 mb-4">
+            {Object.entries(groups).map(([filename, items]) => {
+              const scored = items.filter(s => s.scorecard && Object.keys(s.scorecard).length > 0);
+              const scores = scored.map(s => {
+                const vals = Object.values(s.scorecard).filter(v => typeof v === 'number');
+                return vals.length ? Math.round(vals.reduce((a, v) => a + v, 0) / vals.length) : null;
+              }).filter(v => v !== null);
+
+              const latestScore = scores[0] ?? null;
+              const trendDelta = scores.length >= 2 ? scores[0] - scores[scores.length - 1] : null;
+
+              return (
+                <div key={filename} style={{ border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden' }}>
+                  <div style={{ padding: '10px 16px', background: 'var(--surface-dim)', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                    <FaFileCode style={{ color: langColor(items[0]?.language) }} />
+                    <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '0.92rem' }}>{filename}</span>
+                    <LangTag lang={items[0]?.language} />
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>{items.length} review{items.length !== 1 ? 's' : ''}</span>
+                    {latestScore !== null && (
+                      <span style={{ marginLeft: 'auto', fontWeight: 700, color: scoreColor(latestScore), fontSize: '0.9rem' }}>
+                        Latest: {latestScore}%
+                        {trendDelta !== null && (
+                          <span style={{ fontSize: '0.78rem', marginLeft: '6px', color: trendDelta >= 0 ? 'var(--success)' : 'var(--danger)' }}>
+                            {trendDelta >= 0 ? '↑' : '↓'}{Math.abs(trendDelta)} pts
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Score sparkline */}
+                  {scores.length >= 2 && (
+                    <div style={{ padding: '8px 16px', background: 'var(--surface)', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      {[...scores].reverse().map((sc, i) => (
+                        <div
+                          key={i}
+                          title={`${sc}%`}
+                          style={{
+                            width: '8px',
+                            height: `${Math.max(8, (sc / 100) * 32)}px`,
+                            borderRadius: '2px',
+                            background: scoreColor(sc),
+                            opacity: 0.7 + (i / scores.length) * 0.3,
+                          }}
+                        />
+                      ))}
+                      <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', marginLeft: '4px' }}>score trend</span>
+                    </div>
+                  )}
+
+                  {/* Individual reviews */}
+                  <div className="d-flex flex-column">
+                    {items.map((sub, idx) => {
+                      const sc = sub.scorecard && Object.keys(sub.scorecard).length
+                        ? Math.round(Object.values(sub.scorecard).filter(v => typeof v === 'number').reduce((a, v, _, arr) => a + v / arr.length, 0))
+                        : null;
+                      return (
+                        <div
+                          key={sub.id}
+                          onClick={() => navigate(`/review/${sub.id}`)}
+                          style={{
+                            padding: '10px 16px',
+                            borderBottom: idx < items.length - 1 ? '1px solid var(--border)' : 'none',
+                            display: 'flex', alignItems: 'center', gap: '12px',
+                            cursor: 'pointer', transition: 'background 0.15s',
+                          }}
+                          onMouseEnter={e => e.currentTarget.style.background = 'var(--surface-dim)'}
+                          onMouseLeave={e => e.currentTarget.style.background = ''}
+                        >
+                          <TypeTag type={sub.reviewType} />
+                          <StatusChip status={sub.status} />
+                          <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>
+                            <FaCalendarAlt size={10} className="me-1" />
+                            {formatDateOnlyToIST(sub.createdAt)}
+                          </span>
+                          {sc !== null && (
+                            <span style={{ marginLeft: 'auto', fontWeight: 700, color: scoreColor(sc), fontSize: '0.85rem' }}>
+                              {sc}%
+                            </span>
+                          )}
+                          <FaChevronRight size={11} style={{ color: 'var(--text-muted)', opacity: 0.4 }} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
+
       {/* ── List ────────────────────────────────────────────── */}
-      {sorted.length === 0 ? (
+      {!groupByFile && (sorted.length === 0 ? (
         <div className="paas-card paas-animate-fade-in">
           <div className="paas-empty-state">
             <div className="paas-empty-icon"><FaFileCode /></div>
@@ -527,7 +642,7 @@ const ReviewHistory = () => {
             );
           })}
         </div>
-      )}
+      ))}
 
       {/* ── Bottom count ────────────────────────────────────── */}
       {sorted.length > 0 && (

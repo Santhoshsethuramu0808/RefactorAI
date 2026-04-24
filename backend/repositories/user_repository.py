@@ -288,6 +288,22 @@ class UserRepository(BaseRepository):
         except PyMongoError as e:
             raise QueryError(f"Database error while getting all users: {str(e)}")
 
+    def count_users_total(self, search: str = None) -> int:
+        """Count total non-deleted users, optionally filtered by a search term on email/name."""
+        try:
+            query = {'deleted_at': {'$exists': False}}
+            if search:
+                import re
+                pattern = re.compile(re.escape(search), re.IGNORECASE)
+                query['$or'] = [
+                    {'email': {'$regex': pattern}},
+                    {'first_name': {'$regex': pattern}},
+                    {'last_name': {'$regex': pattern}}
+                ]
+            return self.collection.count_documents(query)
+        except PyMongoError as e:
+            raise RepositoryError(f"Database error while counting users: {str(e)}")
+
     def get_user_by_id(self, user_id: str) -> Optional[Dict[str, Any]]:
         """Get user by ID (admin only)"""
         try:

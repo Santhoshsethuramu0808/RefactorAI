@@ -266,6 +266,9 @@ export const reviewAPI = {
 
   // Fetch a publicly shared review (no auth required)
   getSharedReview: (shareToken) => api.get(`/reviews/shared/${shareToken}`),
+
+  // Personal insights / analytics
+  getInsights: () => api.get('/reviews/insights'),
 };
 
 // Project API calls
@@ -361,6 +364,8 @@ export const subscriptionAPI = {
     api.get(`/subscription/invoices/${invoiceId}/pdf`, { responseType: 'blob' }),
   // Dummy (mock) payment — upgrades plan without real payment processing
   mockCheckout: (tier) => api.post('/subscription/mock-checkout', { tier }),
+  // Stripe checkout session — returns {checkout_url} or {demo_mode: true, success: true}
+  createCheckout: (tier) => api.post('/subscription/checkout/create', { tier }),
 };
 
 // AI Settings API
@@ -405,8 +410,11 @@ export const prAssignmentAPI = {
 // API Keys
 export const apiKeysAPI = {
   list: () => api.get('/api-keys'),
-  create: (name) => api.post('/api-keys', { name }),
+  // Accept either a name string or a full payload object {name, expires_in_days}
+  create: (nameOrPayload) =>
+    api.post('/api-keys', typeof nameOrPayload === 'string' ? { name: nameOrPayload } : nameOrPayload),
   revoke: (id) => api.delete(`/api-keys/${id}`),
+  getUsage: (id) => api.get(`/api-keys/${id}/usage`),
 };
 
 // Bulk Review

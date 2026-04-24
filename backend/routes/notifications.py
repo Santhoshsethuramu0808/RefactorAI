@@ -2,7 +2,7 @@
 Notification routes for handling user notifications
 """
 from flask import Blueprint, jsonify, request
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, verify_jwt_in_request
 from utils.notifications import get_user_notifications, mark_notification_as_read, mark_all_notifications_as_read
 from utils.mongodb_utils import get_notifications_collection
 from bson import ObjectId
@@ -10,13 +10,21 @@ from bson import ObjectId
 notifications_bp = Blueprint('notifications_bp', __name__)
 
 @notifications_bp.route('/my-notifications', methods=['GET'])
-@jwt_required()
 def get_my_notifications():
     """
-    Get all notifications for the current user
+    Get all notifications for the current user.
+    Returns an empty list (not 401) when unauthenticated, so background
+    polling from the frontend does not flood logs with 401 errors.
     """
-    current_user_id = get_jwt_identity()
-    
+    try:
+        verify_jwt_in_request(optional=True)
+        current_user_id = get_jwt_identity()
+    except Exception:
+        current_user_id = None
+
+    if not current_user_id:
+        return jsonify({'notifications': [], 'count': 0}), 200
+
     try:
         notifications = get_user_notifications(current_user_id)
         

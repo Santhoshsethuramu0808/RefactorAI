@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotifications } from './NotificationSystem';
 import Layout from './Layout';
-import axios from 'axios';
+import api from '../services/api';
 import {
   FaBug,
   FaPlus,
@@ -31,7 +31,7 @@ import {
   InputGroup
 } from 'react-bootstrap';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+// Uses centralized api instance (handles auth tokens and CSRF automatically)
 
 const BugReports = () => {
   const [bugs, setBugs] = useState([]);
@@ -83,12 +83,9 @@ const BugReports = () => {
   const navigate = useNavigate();
   const { addNotification } = useNotifications();
 
-  const getAuthToken = () => localStorage.getItem('access_token') || localStorage.getItem('token');
-
   const fetchBugs = useCallback(async (pageNum = 1) => {
     setLoading(true);
     try {
-      const token = getAuthToken();
       const params = new URLSearchParams({
         page: pageNum,
         per_page: 50
@@ -96,9 +93,7 @@ const BugReports = () => {
       if (statusFilter !== 'all') params.append('status', statusFilter);
       if (severityFilter !== 'all') params.append('severity', severityFilter);
 
-      const response = await axios.get(`${API_BASE_URL}/bugs?${params}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await api.get(`/bugs?${params}`);
 
       setBugs(response.data.bug_reports || []);
       setFilteredBugs(response.data.bug_reports || []);
@@ -152,7 +147,6 @@ const BugReports = () => {
     e.preventDefault();
     setCreating(true);
     try {
-      const token = getAuthToken();
       const payload = {
         title: createForm.title.trim(),
         description: createForm.description.trim(),
@@ -162,9 +156,7 @@ const BugReports = () => {
         payload.related_review_id = createForm.related_review_id.trim();
       }
 
-      await axios.post(`${API_BASE_URL}/bugs`, payload, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.post('/bugs', payload);
 
       addNotification('Bug report created successfully!', 'success');
       setShowCreateModal(false);
@@ -182,7 +174,6 @@ const BugReports = () => {
     e.preventDefault();
     setUpdating(true);
     try {
-      const token = getAuthToken();
       const payload = {
         status: updateForm.status
       };
@@ -190,9 +181,7 @@ const BugReports = () => {
         payload.resolution_notes = updateForm.resolution_notes.trim();
       }
 
-      await axios.put(`${API_BASE_URL}/bugs/${selectedBug.id}/status`, payload, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.put(`/bugs/${selectedBug.id}/status`, payload);
 
       addNotification('Bug status updated successfully!', 'success');
       setShowDetailModal(false);
@@ -209,10 +198,7 @@ const BugReports = () => {
     if (!window.confirm('Are you sure you want to delete this bug report?')) return;
 
     try {
-      const token = getAuthToken();
-      await axios.delete(`${API_BASE_URL}/bugs/${bugId}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/bugs/${bugId}`);
 
       addNotification('Bug report deleted successfully!', 'success');
       setShowDetailModal(false);

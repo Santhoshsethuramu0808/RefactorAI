@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import api from '../services/api';
+import api, { reviewAPI } from '../services/api';
 import { Row, Col, Card, Button, Form } from 'react-bootstrap';
-import { useNotifications } from '../components/NotificationSystem';
+import { useNotifications } from './NotificationSystem';
 import Layout from './Layout';
-import { FaRobot, FaPaperPlane, FaCode, FaTrash } from 'react-icons/fa';
+import { FaRobot, FaPaperPlane, FaCode, FaTrash, FaHistory } from 'react-icons/fa';
 
 const STORAGE_KEY = 'ai_chat_history';
 const MAX_STORED = 50; // keep last 50 messages in localStorage
@@ -57,9 +57,27 @@ const Chat = () => {
   });
   const [inputMessage, setInputMessage] = useState('');
   const [codeContext, setCodeContext] = useState('');
+  const [reviewContext, setReviewContext] = useState('');
   const [loading, setLoading] = useState(false);
   const { addNotification } = useNotifications();
   const bottomRef = useRef(null);
+
+  // Build review context from last 5 completed reviews on mount
+  useEffect(() => {
+    reviewAPI.getSubmissions(1, 10).then(res => {
+      const completed = (res.data.submissions || [])
+        .filter(s => s.status === 'completed')
+        .slice(0, 5);
+      if (!completed.length) return;
+      const summary = completed.map((s, i) => {
+        const sc = s.scorecard || {};
+        const vals = Object.values(sc).filter(v => typeof v === 'number' && v > 0);
+        const avg = vals.length ? Math.round(vals.reduce((a, v) => a + v, 0) / vals.length) : null;
+        return `${i + 1}. ${s.filename} (${s.language}, ${s.review_type})${avg ? ` — score ${avg}/100` : ''}`;
+      }).join('\n');
+      setReviewContext(`User's recent reviews:\n${summary}`);
+    }).catch(() => {/* silently ignore */});
+  }, []);
 
   // Persist messages to localStorage whenever they change
   useEffect(() => {
@@ -84,6 +102,7 @@ const Chat = () => {
       const res = await api.post('/reviews/chat', {
         message: inputMessage,
         code_context: codeContext,
+        review_context: reviewContext,
       });
       setMessages(prev => [...prev, { type: 'ai', content: res.data.response, ts: Date.now() }]);
     } catch {
@@ -148,8 +167,13 @@ const Chat = () => {
 
         <Col lg={8}>
           <Card>
-            <Card.Header>
+            <Card.Header className="d-flex align-items-center justify-content-between">
               <h5 className="mb-0">Chat with AI Assistant</h5>
+              {reviewContext && (
+                <span style={{ fontSize: '0.75rem', color: 'var(--success)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <FaHistory size={11} /> Review history loaded
+                </span>
+              )}
             </Card.Header>
             <Card.Body className="d-flex flex-column" style={{ height: '600px' }}>
               {/* Message list */}

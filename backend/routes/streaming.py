@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 import time
 import json
 import os
+import logging
 
 # Import utilities
 from utils.mongodb_utils import (
@@ -111,7 +112,7 @@ def check_sse_rate_limit(user_id):
                     return True, None
             except Exception as redis_error:
                 # Redis not available — fall through to MongoDB fallback
-                print(f"Redis unavailable for SSE rate limiting: {redis_error}")
+                logging.debug(f"Redis unavailable for SSE rate limiting: {redis_error}")
 
         # MongoDB fallback: count net active streams (starts minus ends)
         # Using a short window to avoid counting stale entries
@@ -135,7 +136,7 @@ def check_sse_rate_limit(user_id):
 
     except Exception as e:
         # Log error but allow stream (fail-open for reliability)
-        print(f"SSE rate limit check failed: {e}")
+        logging.warning(f"SSE rate limit check failed: {e}")
         return True, None
 
 
@@ -158,7 +159,7 @@ def log_sse_connection(user_id, review_id, action, ip_address=None):
             }
         })
     except Exception as e:
-        print(f"Failed to log SSE connection: {e}")
+        logging.warning(f"Failed to log SSE connection: {e}")
 
 
 def send_sse_event(event_type, data):

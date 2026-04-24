@@ -1,8 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import axios from 'axios';
-
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+import api, { oauthAPI, authAPI } from '../services/api';
 
 const OAuthCallback = () => {
   const [searchParams] = useSearchParams();
@@ -30,17 +28,15 @@ const OAuthCallback = () => {
 
       try {
         // Exchange one-time code for JWT tokens
-        const tokenResponse = await axios.post(`${API_BASE_URL}/oauth/exchange-token`, { code });
+        const tokenResponse = await oauthAPI.exchangeToken(code);
         const { access_token } = tokenResponse.data;
 
-        // Store access token
+        // Store access token so authAPI.getMe() picks it up via the request interceptor
         localStorage.setItem('access_token', access_token);
         localStorage.setItem('token', access_token);
 
         // Get user profile
-        const profileResponse = await axios.get(`${API_BASE_URL}/auth/me`, {
-          headers: { Authorization: `Bearer ${access_token}` }
-        });
+        const profileResponse = await authAPI.getMe();
 
         const user = profileResponse.data.user;
 

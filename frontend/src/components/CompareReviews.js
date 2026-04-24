@@ -106,7 +106,7 @@ const CompareReviews = () => {
           .filter(s => s.id !== excludeId && s._id !== excludeId)
           .map(s => (
             <option key={s.id || s._id} value={s.id || s._id}>
-              {s.title || s.filename || 'Untitled'} · {s.language?.toUpperCase()} · Score: {s.review_result?.scorecard?.overall_score ?? s.results?.scorecard?.overall_score ?? '?'}
+              {s.title || s.filename || 'Untitled'} · {s.language?.toUpperCase()} · Score: {s.overall_score || s.review_result?.scorecard?.overall_score || s.results?.scorecard?.overall_score || '?'}
             </option>
           ))}
       </Form.Select>

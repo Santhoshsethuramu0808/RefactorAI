@@ -12,11 +12,19 @@ Handles Stripe webhook events for subscription payments:
 import os
 import hashlib
 import hmac
+import logging
 from datetime import datetime, timezone, timedelta
 from bson import ObjectId
 from decimal import Decimal
 
-import stripe
+# Stripe is an optional dependency — only import if the package is installed.
+# This prevents ImportError crashes when Stripe is not configured (development / demo).
+try:
+    import stripe
+    _STRIPE_AVAILABLE = True
+except ImportError:
+    stripe = None  # type: ignore[assignment]
+    _STRIPE_AVAILABLE = False
 
 # MongoDB utilities
 from utils.mongodb_utils import (
@@ -76,7 +84,7 @@ class StripeWebhookService:
         Raises:
             ValidationError: If signature is invalid
         """
-        if not STRIPE_WEBHOOK_SECRET:
+        if not STRIPE_WEBHOOK_SECRET or not _STRIPE_AVAILABLE:
             # In production, reject webhooks without signature
             # In development, log warning but allow
             import os
@@ -84,7 +92,7 @@ class StripeWebhookService:
             if is_production:
                 raise ValidationError('Webhook signature secret not configured')
             else:
-                print('[WARNING] Stripe webhook secret not configured - skipping signature verification in development mode')
+                logging.warning('Stripe webhook secret not configured - skipping signature verification in development mode')
                 return True
 
         try:
@@ -520,7 +528,7 @@ class StripeWebhookService:
         stripe_customer_id = user.get('stripe_customer_id')
         if not stripe_customer_id:
             customer = stripe.Customer.create(
-                email=user.email,
+                email=user.get('email', ''),
                 name=f"{user.get('first_name', '')} {user.get('last_name', '')}".strip()
             )
             stripe_customer_id = customer.id

@@ -1,3 +1,4 @@
+import hashlib
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from bson import ObjectId
@@ -87,6 +88,7 @@ def create_schedule():
         'next_run_at': _compute_next_run(frequency),
         'run_count': 0,
         'last_review_id': None,
+        'code_hash': hashlib.sha256(code.encode()).hexdigest(),
         'created_at': now,
         'updated_at': now,
     }
@@ -136,6 +138,7 @@ def update_schedule(schedule_id):
         if not code or len(code) < 10 or len(code) > 10000:
             return jsonify({'error': 'code must be 10–10000 characters'}), 400
         updates['code'] = code
+        updates['code_hash'] = hashlib.sha256(code.encode()).hexdigest()
 
     if 'language' in data:
         language = (data['language'] or '').strip().lower()
@@ -192,6 +195,15 @@ def run_schedule_now(schedule_id):
     if not doc:
         return jsonify({'error': 'Schedule not found'}), 404
 
+    # Skip if code hasn't changed since the last successful run
+    current_hash = hashlib.sha256(doc['code'].encode()).hexdigest()
+    if doc.get('code_hash') == current_hash and doc.get('run_count', 0) > 0:
+        return jsonify({
+            'message': 'Code is unchanged since the last review — skipping to avoid duplicate analysis.',
+            'skipped': True,
+            'last_review_id': doc.get('last_review_id'),
+        }), 200
+
     review_doc = create_code_review_document(uid, {
         'title': doc['name'],
         'filename': f"{doc['name'].replace(' ', '_').lower()}.{doc['language'][:3]}",
@@ -209,6 +221,7 @@ def run_schedule_now(schedule_id):
         'last_run_at': now,
         'last_review_id': review_id,
         'next_run_at': _compute_next_run(doc['frequency']),
+        'code_hash': current_hash,
         'updated_at': now,
     }, '$inc': {'run_count': 1}})
 
