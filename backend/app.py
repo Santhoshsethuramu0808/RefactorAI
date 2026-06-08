@@ -93,7 +93,9 @@ logger.info("Application logging initialized")
 app = Flask(__name__)
 
 # Configure CORS — never default to wildcard when credentials are enabled
-cors_origins = [o.strip() for o in os.getenv('CORS_ORIGINS', 'http://localhost:3000').split(',') if o.strip()]
+# lstrip('﻿') strips BOM characters that appear when env vars are copy-pasted from some editors
+_raw_origins = os.getenv('CORS_ORIGINS', 'http://localhost:3000').lstrip('﻿')
+cors_origins = [o.strip() for o in _raw_origins.split(',') if o.strip()]
 CORS(app, origins=cors_origins, supports_credentials=True)
 
 # Gzip compression — disabled on Vercel (its CDN handles it; Flask-Compress
@@ -161,9 +163,9 @@ if _flask_env == 'production' and (not _secret_key or not _jwt_secret):
 app.config['SECRET_KEY'] = _secret_key or 'dev-secret-key'
 app.config['JWT_SECRET_KEY'] = _jwt_secret or 'dev-jwt-secret-key'
 
-# MongoDB
-MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://localhost:27017/')
-MONGODB_DB_NAME = os.getenv('MONGODB_DB_NAME', 'ai_code_reviewer')
+# MongoDB — strip BOM prefix that can appear when pasting values into Vercel env vars
+MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://localhost:27017/').lstrip('﻿')
+MONGODB_DB_NAME = os.getenv('MONGODB_DB_NAME', 'ai_code_reviewer').lstrip('﻿')
 
 logger.debug("MongoDB database: %s", MONGODB_DB_NAME)
 
@@ -277,14 +279,7 @@ def internal_error(error):
 @app.errorhandler(Exception)
 def handle_unexpected_error(error):
     import traceback
-    # Use environment variable or fallback to backend directory
-    error_log_path = os.getenv('ERROR_LOG_PATH') or os.path.join(os.path.dirname(__file__), 'error_trace.log')
-    try:
-        with open(error_log_path, 'w') as f:
-            f.write(traceback.format_exc())
-    except Exception as log_error:
-        logging.error(f"Failed to write error log: {log_error}")
-    logging.critical(f"Unexpected error: {error}")
+    logging.critical(f"Unexpected error: {error}\n{traceback.format_exc()}")
     return jsonify({'error': 'Internal server error', 'message': 'An unexpected error occurred'}), 500
 
 # ============================================
@@ -292,6 +287,8 @@ def handle_unexpected_error(error):
 # ============================================
 
 @app.route('/')
+@app.route('/api/')
+@app.route('/api/health')
 def health_check():
     return jsonify({"status": "healthy", "message": "Refactor AI API is running"}), 200
 
