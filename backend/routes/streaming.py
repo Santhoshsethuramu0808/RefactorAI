@@ -48,12 +48,10 @@ REVIEW_PHASES = [
 
 def _resolve_user_id_from_request():
     """
-    Resolve authenticated user id from JWT.
-
-    EventSource cannot send Authorization headers, so we accept the token
-    from the ?token= query parameter as a fallback for SSE endpoints.
+    Resolve authenticated user id from JWT via header or cookie.
+    The frontend sets a temporary access_token_cookie before opening EventSource
+    (since EventSource cannot send Authorization headers).
     """
-    # 1. Try standard header/cookie JWT first
     try:
         verify_jwt_in_request(optional=False)
         user_id = get_jwt_identity()
@@ -61,17 +59,6 @@ def _resolve_user_id_from_request():
             return user_id
     except Exception:
         pass
-
-    # 2. Fall back to ?token= query parameter (SSE-only workaround)
-    token = request.args.get('token', '').strip()
-    if token:
-        try:
-            data = decode_token(token)
-            user_id = data.get('sub')
-            if user_id:
-                return user_id
-        except Exception:
-            pass
 
     return None
 

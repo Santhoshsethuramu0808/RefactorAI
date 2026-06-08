@@ -1,0 +1,11 @@
+.env
+backend/.env
+.env.*
+*.pyc
+__pycache__
+.venv
+venv
+node_modules
+backend/utils/models/
+*.log
+logs/

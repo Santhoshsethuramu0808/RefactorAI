@@ -34,6 +34,7 @@ SQLAlchemy>=2.0.0              # ORM (legacy support)
 # Authentication & Security
 # ----------------------------------------
 bcrypt==4.1.2                  # Password hashing (12 rounds)
+cryptography>=42.0.0           # Fernet symmetric encryption for stored tokens
 pydantic>=2.0.0                # Schema validation
 email-validator>=2.0.0         # Email format validation
 

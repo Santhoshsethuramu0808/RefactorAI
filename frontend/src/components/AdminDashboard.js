@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useNotifications } from './NotificationSystem';
 import Layout from './Layout';
 import { adminAPI } from '../services/api';
-import { Row, Col, Button, Badge, Modal, Form } from 'react-bootstrap';
+import { Row, Col, Button, Modal, Form } from 'react-bootstrap';
 import {
   FaChartBar, FaUsers, FaCode, FaHistory, FaSync, FaTerminal,
   FaHeartbeat, FaCheckCircle, FaExclamationTriangle, FaTimesCircle,

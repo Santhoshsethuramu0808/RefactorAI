@@ -93,10 +93,7 @@ def oauth_callback(provider):
         # Get frontend redirect URI from state doc or use default
         frontend_url = os.getenv('FRONTEND_URL', 'http://localhost:3000')
 
-        # Redirect to frontend with one-time code
-        action = 'register' if result['is_new_user'] else 'login'
-        redirect_url = f"{frontend_url}/oauth/callback?code={one_time_code}&action={action}"
-
+        redirect_url = f"{frontend_url}/oauth/callback?code={one_time_code}"
         return redirect(redirect_url)
 
     except (ValidationError, InvalidInputError, InvalidFormatError, LengthValidationError, ServiceValidationError) as e:

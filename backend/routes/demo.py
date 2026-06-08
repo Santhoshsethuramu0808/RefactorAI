@@ -58,12 +58,10 @@ def get_demo_users():
     if not is_demo_mode():
         return jsonify({'error': 'Not available in production mode'}), 403
 
-    # Return masked passwords for frontend hint
     users_data = []
     for user_key, user_data in DEMO_USERS.items():
         users_data.append({
             'email': user_data['email'],
-            'password': user_data['password'],  # ⚠️ Only in demo!
             'role': user_data['role'],
             'full_name': f"{user_data['first_name']} {user_data['last_name']}",
             'hint': f"Use these credentials to login as {user_key}"

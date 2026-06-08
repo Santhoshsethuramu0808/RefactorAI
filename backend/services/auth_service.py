@@ -45,7 +45,7 @@ class AuthService(BaseService):
     def __init__(self, user_repository: UserRepository):
         """Initialize authentication service"""
         super().__init__(user_repository)
-        self.password_min_length = 6
+        self.password_min_length = 12
         self.password_max_length = 128
         self.name_min_length = 2
         self.name_max_length = 50

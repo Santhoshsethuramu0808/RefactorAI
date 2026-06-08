@@ -366,44 +366,36 @@ export function setupAutoSync(onProgress) {
  * @param {Array} errors
  */
 function showSyncErrorNotification(errors) {
-  const notification = document.createElement('div');
-  notification.innerHTML = `
-    <div style="
-      position: fixed;
-      top: 20px;
-      right: 20px;
-      background: #fef2f2;
-      border: 1px solid #fecaca;
-      padding: 16px;
-      border-radius: 8px;
-      max-width: 350px;
-      z-index: 10000;
-      animation: slideIn 0.3s ease-out;
-    ">
-      <div style="font-weight: 600; color: #991b1b; margin-bottom: 8px;">
-        Sync Issues
-      </div>
-      <div style="font-size: 14px; color: #7f1d1d;">
-        ${errors.length} item(s) failed to sync. Please try again later.
-      </div>
-      <button onclick="this.parentElement.parentElement.remove()" style="
-        margin-top: 12px;
-        padding: 6px 12px;
-        background: #dc2626;
-        color: white;
-        border: none;
-        border-radius: 4px;
-        cursor: pointer;
-      ">Close</button>
-    </div>
-  `;
+  const outer = document.createElement('div');
+  Object.assign(outer.style, {
+    position: 'fixed', top: '20px', right: '20px',
+    background: '#fef2f2', border: '1px solid #fecaca',
+    padding: '16px', borderRadius: '8px', maxWidth: '350px',
+    zIndex: '10000'
+  });
 
-  document.body.appendChild(notification);
+  const title = document.createElement('div');
+  Object.assign(title.style, { fontWeight: '600', color: '#991b1b', marginBottom: '8px' });
+  title.textContent = 'Sync Issues';
 
-  // Auto-remove after 5 seconds
-  setTimeout(() => {
-    notification.remove();
-  }, 5000);
+  const body = document.createElement('div');
+  Object.assign(body.style, { fontSize: '14px', color: '#7f1d1d' });
+  body.textContent = `${errors.length} item(s) failed to sync. Please try again later.`;
+
+  const btn = document.createElement('button');
+  Object.assign(btn.style, {
+    marginTop: '12px', padding: '6px 12px', background: '#dc2626',
+    color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer'
+  });
+  btn.textContent = 'Close';
+  btn.addEventListener('click', () => outer.remove());
+
+  outer.appendChild(title);
+  outer.appendChild(body);
+  outer.appendChild(btn);
+  document.body.appendChild(outer);
+
+  setTimeout(() => outer.remove(), 5000);
 }
 
 // ============================================
@@ -436,78 +428,81 @@ async function updateQueueBadge() {
 export function createQueueStatusIndicator() {
   const container = document.createElement('div');
   container.id = 'offline-queue-status';
-  container.innerHTML = `
-    <div style="
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      background: white;
-      padding: 12px 16px;
-      border-radius: 8px;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      z-index: 9999;
-      transition: all 0.3s;
-    ">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="#f59e0b">
-        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-      </svg>
-      <div>
-        <div style="font-weight: 600; color: #1a202c; font-size: 14px;">
-          Offline Queue
-        </div>
-        <div style="font-size: 12px; color: #718096;">
-          <span id="queue-count">0</span> items pending
-        </div>
-      </div>
-      <button id="sync-now-btn" style="
-        padding: 6px 12px;
-        background: #6366f1;
-        color: white;
-        border: none;
-        border-radius: 4px;
-        cursor: pointer;
-        font-size: 12px;
-      ">Sync Now</button>
-    </div>
-  `;
+
+  const inner = document.createElement('div');
+  Object.assign(inner.style, {
+    position: 'fixed', bottom: '20px', right: '20px', background: 'white',
+    padding: '12px 16px', borderRadius: '8px',
+    boxShadow: '0 4px 12px rgba(0,0,0,0.15)', display: 'flex',
+    alignItems: 'center', gap: '12px', zIndex: '9999', transition: 'all 0.3s'
+  });
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '20'); svg.setAttribute('height', '20');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', '#f59e0b');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z');
+  svg.appendChild(path);
+
+  const info = document.createElement('div');
+
+  const label = document.createElement('div');
+  Object.assign(label.style, { fontWeight: '600', color: '#1a202c', fontSize: '14px' });
+  label.textContent = 'Offline Queue';
+
+  const countWrap = document.createElement('div');
+  Object.assign(countWrap.style, { fontSize: '12px', color: '#718096' });
+  const countSpan = document.createElement('span');
+  countSpan.id = 'queue-count';
+  countSpan.textContent = '0';
+  countWrap.appendChild(countSpan);
+  countWrap.appendChild(document.createTextNode(' items pending'));
+
+  info.appendChild(label);
+  info.appendChild(countWrap);
+
+  const syncBtn = document.createElement('button');
+  syncBtn.id = 'sync-now-btn';
+  Object.assign(syncBtn.style, {
+    padding: '6px 12px', background: '#6366f1', color: 'white',
+    border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px'
+  });
+  syncBtn.textContent = 'Sync Now';
+
+  inner.appendChild(svg);
+  inner.appendChild(info);
+  inner.appendChild(syncBtn);
+  container.appendChild(inner);
 
   // Update count
   getQueueSize().then(size => {
-    container.querySelector('#queue-count').textContent = size;
+    countSpan.textContent = size;
   });
 
   // Hide if queue is empty
   getQueueSize().then(size => {
-    if (size === 0) {
-      container.style.display = 'none';
-    }
+    if (size === 0) container.style.display = 'none';
   });
 
   // Sync button handler
-  container.querySelector('#sync-now-btn').addEventListener('click', async () => {
-    const btn = container.querySelector('#sync-now-btn');
-    btn.disabled = true;
-    btn.textContent = 'Syncing...';
+  syncBtn.addEventListener('click', async () => {
+    syncBtn.disabled = true;
+    syncBtn.textContent = 'Syncing...';
 
     await syncQueue((synced, total) => {
-      container.querySelector('#queue-count').textContent = total - synced;
+      countSpan.textContent = total - synced;
     });
 
     const finalSize = await getQueueSize();
-    if (finalSize === 0) {
-      container.style.display = 'none';
-    }
+    if (finalSize === 0) container.style.display = 'none';
 
-    btn.disabled = false;
-    btn.textContent = 'Sync Now';
+    syncBtn.disabled = false;
+    syncBtn.textContent = 'Sync Now';
   });
 
   // Listen for queue updates
   window.addEventListener('offlinequeue-update', (event) => {
-    container.querySelector('#queue-count').textContent = event.detail.size;
+    countSpan.textContent = event.detail.size;
     container.style.display = event.detail.size > 0 ? 'flex' : 'none';
   });
 
@@ -519,64 +514,24 @@ export function createQueueStatusIndicator() {
 // ============================================
 
 /**
- * Setup fetch interceptor for offline queue
- * @param {Function} shouldQueue - Function to determine if request should be queued
+ * Queue a request explicitly when offline.
+ * Prefer calling this directly over monkey-patching window.fetch.
+ * @param {string} url
+ * @param {object} options - fetch options (method, headers, body, metadata)
+ * @returns {Promise<Response>} - mock 202 response indicating the request was queued
  */
-export function setupFetchInterceptor(shouldQueue) {
-  // Store original fetch
-  const originalFetch = window.fetch;
-
-  // Override fetch
-  window.fetch = async function interceptedFetch(url, options = {}) {
-    try {
-      const response = await originalFetch(url, options);
-
-      // If offline error, queue the request
-      if (!navigator.onLine && (!response || response.status === 0)) {
-        if (shouldQueue && shouldQueue(url, options)) {
-          await addToQueue({
-            url: url.toString(),
-            method: options.method || 'GET',
-            headers: options.headers || {},
-            body: options.body || null,
-            metadata: options.metadata || {}
-          });
-
-          // Return mock response
-          return new Response(JSON.stringify({
-            queued: true,
-            message: 'Request queued for later sync'
-          }), {
-            status: 202,
-            headers: { 'Content-Type': 'application/json' }
-          });
-        }
-      }
-
-      return response;
-    } catch (error) {
-      // If offline and queueable, queue the request
-      if (!navigator.onLine && shouldQueue && shouldQueue(url, options)) {
-        await addToQueue({
-          url: url.toString(),
-          method: options.method || 'GET',
-          headers: options.headers || {},
-          body: options.body || null,
-          metadata: options.metadata || {}
-        });
-
-        return new Response(JSON.stringify({
-          queued: true,
-          message: 'Request queued for later sync'
-        }), {
-          status: 202,
-          headers: { 'Content-Type': 'application/json' }
-        });
-      }
-
-      throw error;
-    }
-  };
+export async function queueOfflineRequest(url, options = {}) {
+  await addToQueue({
+    url: url.toString(),
+    method: options.method || 'GET',
+    headers: options.headers || {},
+    body: options.body || null,
+    metadata: options.metadata || {}
+  });
+  return new Response(JSON.stringify({ queued: true, message: 'Request queued for later sync' }), {
+    status: 202,
+    headers: { 'Content-Type': 'application/json' }
+  });
 }
 
 // ============================================

@@ -141,8 +141,8 @@ def login():
             return jsonify({'error': 'Invalid email format'}), 400
 
         # Validate password length
-        if len(password) < 6:
-            return jsonify({'error': 'Password must be at least 6 characters'}), 400
+        if len(password) < 12:
+            return jsonify({'error': 'Password must be at least 12 characters'}), 400
         if len(password) > 100:
             return jsonify({'error': 'Password is too long (max 100 characters)'}), 400
 
@@ -434,24 +434,47 @@ def get_current_user():
 
 
 @auth_bp.route('/csrf-token', methods=['GET'])
-@jwt_required()
 def get_csrf_token():
     """
-    Issue CSRF token cookie for double-submit protection (Phase 2 enhanced).
+    Issue CSRF token cookie for double-submit protection.
 
     GET /api/auth/csrf-token
 
-    Requires JWT authentication to generate per-session CSRF token.
-    Token is stored server-side with 1-hour expiration.
+    Public endpoint — must be callable before login so the login form can
+    include a CSRF token. When the caller is already authenticated, the token
+    is scoped to their user ID; otherwise it is scoped to an anonymous
+    session cookie so it stays consistent across the unauthenticated flow.
     """
-    from flask_jwt_extended import get_jwt_identity
-    session_id = get_jwt_identity()
+    import secrets as _secrets
+    from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity as _gji
 
+    # Try to read an existing JWT without requiring one
+    session_id = None
+    try:
+        verify_jwt_in_request(optional=True)
+        session_id = _gji()
+    except Exception:
+        pass
+
+    # Unauthenticated callers get a stable anonymous session backed by a cookie
+    new_anon_cookie = None
     if not session_id:
-        return jsonify({'error': 'Authentication required'}), 401
+        anon_id = request.cookies.get('_anon_session')
+        if not anon_id:
+            anon_id = 'anon_' + _secrets.token_hex(16)
+            new_anon_cookie = anon_id
+        session_id = anon_id
 
-    # Generate per-session token with server-side storage
-    return generate_csrf_token_response(session_id)
+    response = generate_csrf_token_response(session_id)
+
+    if new_anon_cookie:
+        response.set_cookie(
+            '_anon_session', new_anon_cookie,
+            httponly=True, samesite='Lax',
+            max_age=3600, secure=_is_cookie_secure()
+        )
+
+    return response
 
 
 @auth_bp.route('/forgot-password', methods=['POST'])
@@ -538,8 +561,8 @@ def reset_password():
             return jsonify({'error': 'New password is required'}), 400
 
         # Validate password strength (same as auth_service)
-        if len(new_password) < 6:
-            return jsonify({'error': 'Password must be at least 6 characters long'}), 400
+        if len(new_password) < 12:
+            return jsonify({'error': 'Password must be at least 12 characters long'}), 400
 
         # Check for password strength (at least 2 of 4 categories)
         has_uppercase = any(c.isupper() for c in new_password)

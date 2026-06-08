@@ -49,7 +49,7 @@ def add_security_headers(response):
     # Allow scripts and styles from same origin and inline for development
     csp_directives = [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://api.groq.com",
+        "script-src 'self' 'unsafe-inline' https://api.groq.com",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: https: blob:",
         "font-src 'self' data:",
@@ -483,6 +483,6 @@ SECURITY_HEADERS_CONFIG = {
     'X-XSS-Protection': '1; mode=block',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'geolocation=(self), microphone=(), camera=()',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'",
     'Strict-Transport-Security': 'max-age=31536000; includeSubDomains'
 }

@@ -15,13 +15,6 @@ import ast
 import math
 from typing import Dict, List, Tuple, Any
 from collections import Counter
-import numpy as np
-import pandas as pd
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import mean_squared_error, accuracy_score
-from sklearn.preprocessing import StandardScaler
-import joblib
 import os
 
 class CodeQualityPredictor:
@@ -29,32 +22,40 @@ class CodeQualityPredictor:
 
     def __init__(self):
         self.models_dir = os.path.join(os.path.dirname(__file__), 'models')
-        os.makedirs(self.models_dir, exist_ok=True)
-
-        # Initialize models
         self.bug_predictor = None
         self.maintainability_predictor = None
         self.technical_debt_predictor = None
-        self.scaler = StandardScaler()
+        self.scaler = None
+        self._ml_ready = False
+        # Defer heavy ML init — only load when ML prediction methods are called
+        # (get_predictive_analytics uses pure-Python heuristics and never needs this)
 
-        # Load or train models
-        self._initialize_models()
-
-    def _initialize_models(self):
-        """Initialize or load ML models"""
+    def _ensure_ml_ready(self):
+        """Lazily initialise ML models on first call (not at import time)."""
+        if self._ml_ready:
+            return
         try:
-            # Try to load existing models
-            self._load_models()
-        except:
-            # Create and train new models with synthetic data
-            self._create_synthetic_data()
-            self._train_models()
+            import numpy as np
+            import pandas as pd
+            from sklearn.ensemble import RandomForestRegressor
+            from sklearn.model_selection import train_test_split
+            from sklearn.preprocessing import StandardScaler
+            import joblib
+            os.makedirs(self.models_dir, exist_ok=True)
+            self.scaler = StandardScaler()
+            try:
+                self._load_models(joblib)
+            except Exception:
+                self._create_synthetic_data(np, pd)
+                self._train_models(np, RandomForestRegressor, train_test_split, joblib)
+            self._ml_ready = True
+        except ImportError:
+            pass  # ML libs not available; ML prediction methods will return None
 
-    def _load_models(self):
+    def _load_models(self, joblib):
         """Load pre-trained models"""
         model_files = ['bug_predictor.pkl', 'maintainability_predictor.pkl',
                       'technical_debt_predictor.pkl', 'scaler.pkl']
-
         if all(os.path.exists(os.path.join(self.models_dir, f)) for f in model_files):
             self.bug_predictor = joblib.load(os.path.join(self.models_dir, 'bug_predictor.pkl'))
             self.maintainability_predictor = joblib.load(os.path.join(self.models_dir, 'maintainability_predictor.pkl'))
@@ -63,12 +64,10 @@ class CodeQualityPredictor:
         else:
             raise FileNotFoundError("Models not found")
 
-    def _create_synthetic_data(self):
+    def _create_synthetic_data(self, np, pd):
         """Create synthetic training data for demonstration"""
         np.random.seed(42)
         n_samples = 10000
-
-        # Generate synthetic code metrics
         data = {
             'lines_of_code': np.random.randint(10, 1000, n_samples),
             'cyclomatic_complexity': np.random.randint(1, 50, n_samples),
@@ -82,51 +81,29 @@ class CodeQualityPredictor:
             'code_age_days': np.random.randint(0, 1000, n_samples),
             'num_contributors': np.random.randint(1, 50, n_samples),
         }
-
-        # Calculate derived features
         data['complexity_per_loc'] = data['cyclomatic_complexity'] / data['lines_of_code']
         data['functions_per_loc'] = data['num_functions'] / data['lines_of_code']
-
         self.training_data = pd.DataFrame(data)
+        self.training_data['bug_likelihood'] = np.clip((
+            0.1 * data['cyclomatic_complexity'] + 0.05 * data['duplicate_lines'] * 100
+            - 0.2 * data['comment_ratio'] * 100 - 0.1 * data['naming_conventions'] * 100
+            - 0.15 * data['error_handling'] * 100 - 0.1 * data['test_coverage'] * 100
+            + 0.05 * data['code_age_days'] / 100 + np.random.normal(0, 0.1, n_samples)
+        ) / 10, 0, 1)
+        self.training_data['maintainability_score'] = np.clip((
+            -0.1 * data['cyclomatic_complexity'] - 0.05 * data['duplicate_lines'] * 100
+            + 0.3 * data['comment_ratio'] * 100 + 0.2 * data['naming_conventions'] * 100
+            + 0.25 * data['error_handling'] * 100 + 0.2 * data['test_coverage'] * 100
+            - 0.05 * data['code_age_days'] / 100 + np.random.normal(0, 0.1, n_samples)
+        ) / 10 + 0.5, 0, 1)
+        self.training_data['technical_debt'] = np.clip((
+            0.15 * data['cyclomatic_complexity'] + 0.1 * data['duplicate_lines'] * 100
+            - 0.2 * data['comment_ratio'] * 100 - 0.15 * data['naming_conventions'] * 100
+            - 0.2 * data['error_handling'] * 100 - 0.15 * data['test_coverage'] * 100
+            + 0.1 * data['code_age_days'] / 100 + np.random.normal(0, 0.1, n_samples)
+        ) / 10, 0, 1)
 
-        # Generate target variables with realistic correlations
-        self.training_data['bug_likelihood'] = (
-            0.1 * data['cyclomatic_complexity'] +
-            0.05 * data['duplicate_lines'] * 100 +
-            -0.2 * data['comment_ratio'] * 100 +
-            -0.1 * data['naming_conventions'] * 100 +
-            -0.15 * data['error_handling'] * 100 +
-            -0.1 * data['test_coverage'] * 100 +
-            0.05 * data['code_age_days'] / 100 +
-            np.random.normal(0, 0.1, n_samples)
-        ) / 10
-        self.training_data['bug_likelihood'] = np.clip(self.training_data['bug_likelihood'], 0, 1)
-
-        self.training_data['maintainability_score'] = (
-            -0.1 * data['cyclomatic_complexity'] +
-            -0.05 * data['duplicate_lines'] * 100 +
-            0.3 * data['comment_ratio'] * 100 +
-            0.2 * data['naming_conventions'] * 100 +
-            0.25 * data['error_handling'] * 100 +
-            0.2 * data['test_coverage'] * 100 +
-            -0.05 * data['code_age_days'] / 100 +
-            np.random.normal(0, 0.1, n_samples)
-        ) / 10 + 0.5
-        self.training_data['maintainability_score'] = np.clip(self.training_data['maintainability_score'], 0, 1)
-
-        self.training_data['technical_debt'] = (
-            0.15 * data['cyclomatic_complexity'] +
-            0.1 * data['duplicate_lines'] * 100 +
-            -0.2 * data['comment_ratio'] * 100 +
-            -0.15 * data['naming_conventions'] * 100 +
-            -0.2 * data['error_handling'] * 100 +
-            -0.15 * data['test_coverage'] * 100 +
-            0.1 * data['code_age_days'] / 100 +
-            np.random.normal(0, 0.1, n_samples)
-        ) / 10
-        self.training_data['technical_debt'] = np.clip(self.training_data['technical_debt'], 0, 1)
-
-    def _train_models(self):
+    def _train_models(self, np, RandomForestRegressor, train_test_split, joblib):
         """Train the ML models"""
         feature_cols = [
             'lines_of_code', 'cyclomatic_complexity', 'num_functions', 'num_classes',
@@ -134,38 +111,27 @@ class CodeQualityPredictor:
             'test_coverage', 'code_age_days', 'num_contributors',
             'complexity_per_loc', 'functions_per_loc'
         ]
-
-        X = self.training_data[feature_cols].values  # Convert to numpy array
+        X = self.training_data[feature_cols].values
         self.scaler.fit(X)
         X_scaled = self.scaler.transform(X)
-
-        # Train bug likelihood predictor (regression)
-        y_bug = self.training_data['bug_likelihood']
-        X_train, X_test, y_train, y_test = train_test_split(X_scaled, y_bug, test_size=0.2, random_state=42)
-        self.bug_predictor = RandomForestRegressor(n_estimators=100, random_state=42)
-        self.bug_predictor.fit(X_train, y_train)
-
-        # Train maintainability predictor (regression)
-        y_maintain = self.training_data['maintainability_score']
-        X_train, X_test, y_train, y_test = train_test_split(X_scaled, y_maintain, test_size=0.2, random_state=42)
-        self.maintainability_predictor = RandomForestRegressor(n_estimators=100, random_state=42)
-        self.maintainability_predictor.fit(X_train, y_train)
-
-        # Train technical debt predictor (regression)
-        y_debt = self.training_data['technical_debt']
-        X_train, X_test, y_train, y_test = train_test_split(X_scaled, y_debt, test_size=0.2, random_state=42)
-        self.technical_debt_predictor = RandomForestRegressor(n_estimators=100, random_state=42)
-        self.technical_debt_predictor.fit(X_train, y_train)
-
-        # Save models
-        self._save_models()
-
-    def _save_models(self):
-        """Save trained models"""
-        joblib.dump(self.bug_predictor, os.path.join(self.models_dir, 'bug_predictor.pkl'))
-        joblib.dump(self.maintainability_predictor, os.path.join(self.models_dir, 'maintainability_predictor.pkl'))
-        joblib.dump(self.technical_debt_predictor, os.path.join(self.models_dir, 'technical_debt_predictor.pkl'))
-        joblib.dump(self.scaler, os.path.join(self.models_dir, 'scaler.pkl'))
+        for attr, target in [
+            ('bug_predictor', 'bug_likelihood'),
+            ('maintainability_predictor', 'maintainability_score'),
+            ('technical_debt_predictor', 'technical_debt'),
+        ]:
+            y = self.training_data[target]
+            X_train, _, y_train, _ = train_test_split(X_scaled, y, test_size=0.2, random_state=42)
+            model = RandomForestRegressor(n_estimators=100, random_state=42)
+            model.fit(X_train, y_train)
+            setattr(self, attr, model)
+        try:
+            os.makedirs(self.models_dir, exist_ok=True)
+            joblib.dump(self.bug_predictor, os.path.join(self.models_dir, 'bug_predictor.pkl'))
+            joblib.dump(self.maintainability_predictor, os.path.join(self.models_dir, 'maintainability_predictor.pkl'))
+            joblib.dump(self.technical_debt_predictor, os.path.join(self.models_dir, 'technical_debt_predictor.pkl'))
+            joblib.dump(self.scaler, os.path.join(self.models_dir, 'scaler.pkl'))
+        except OSError:
+            pass  # Read-only filesystem (e.g. Vercel) — models stay in memory
 
     def extract_code_features(self, code: str) -> Dict[str, float]:
         """Extract features from code for prediction"""
@@ -233,48 +199,52 @@ class CodeQualityPredictor:
 
     def predict_bug_likelihood(self, code: str) -> Dict[str, Any]:
         """Predict bug likelihood for given code"""
+        import numpy as np
+        self._ensure_ml_ready()
+        if not self._ml_ready:
+            return self.get_predictive_analytics(code)['bug_analysis']
         features = self.extract_code_features(code)
         feature_vector = np.array([list(features.values())])
         scaled_features = self.scaler.transform(feature_vector)
-
-        # Use regression prediction instead of classification
-        likelihood = self.bug_predictor.predict(scaled_features)[0]
-        likelihood = np.clip(likelihood, 0, 1)  # Ensure it's between 0 and 1
-
+        likelihood = float(np.clip(self.bug_predictor.predict(scaled_features)[0], 0, 1))
         return {
-            'bug_likelihood': float(likelihood),
+            'bug_likelihood': likelihood,
             'risk_level': 'High' if likelihood > 0.7 else 'Medium' if likelihood > 0.4 else 'Low',
-            'confidence': 0.8,  # Placeholder
+            'confidence': 0.8,
             'features': features
         }
 
     def predict_maintainability(self, code: str) -> Dict[str, Any]:
         """Predict maintainability score for given code"""
+        import numpy as np
+        self._ensure_ml_ready()
+        if not self._ml_ready:
+            return self.get_predictive_analytics(code)['maintainability_analysis']
         features = self.extract_code_features(code)
         feature_vector = np.array([list(features.values())])
         scaled_features = self.scaler.transform(feature_vector)
-
-        score = self.maintainability_predictor.predict(scaled_features)[0]
-
+        score = float(self.maintainability_predictor.predict(scaled_features)[0])
         return {
-            'maintainability_score': float(score),
+            'maintainability_score': score,
             'grade': 'A' if score > 0.8 else 'B' if score > 0.6 else 'C' if score > 0.4 else 'D' if score > 0.2 else 'F',
-            'confidence': 0.8,  # Placeholder
+            'confidence': 0.8,
             'features': features
         }
 
     def predict_technical_debt(self, code: str) -> Dict[str, Any]:
         """Predict technical debt for given code"""
+        import numpy as np
+        self._ensure_ml_ready()
+        if not self._ml_ready:
+            return self.get_predictive_analytics(code)['technical_debt_analysis']
         features = self.extract_code_features(code)
         feature_vector = np.array([list(features.values())])
         scaled_features = self.scaler.transform(feature_vector)
-
-        debt = self.technical_debt_predictor.predict(scaled_features)[0]
-
+        debt = float(self.technical_debt_predictor.predict(scaled_features)[0])
         return {
-            'technical_debt_ratio': float(debt),
+            'technical_debt_ratio': debt,
             'debt_level': 'Critical' if debt > 0.8 else 'High' if debt > 0.6 else 'Medium' if debt > 0.4 else 'Low',
-            'estimated_hours_to_fix': int(debt * features['lines_of_code'] * 0.1),  # Rough estimate
+            'estimated_hours_to_fix': int(debt * features['lines_of_code'] * 0.1),
             'features': features
         }
 

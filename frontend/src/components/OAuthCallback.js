@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import api, { oauthAPI, authAPI } from '../services/api';
+import { oauthAPI, authAPI } from '../services/api';
 
 const OAuthCallback = () => {
   const [searchParams] = useSearchParams();

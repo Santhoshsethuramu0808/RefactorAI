@@ -7,6 +7,7 @@ GET    /api/api-keys/:key_id/usage    - per-key usage stats (user)
 """
 import os
 import hashlib
+import hmac
 import secrets
 from datetime import datetime, timezone, timedelta
 
@@ -27,7 +28,8 @@ EXPIRY_OPTIONS = {
 
 
 def _hash_key(raw_key: str) -> str:
-    return hashlib.sha256(raw_key.encode()).hexdigest()
+    secret = os.getenv('SECRET_KEY', '').encode()
+    return hmac.new(secret, raw_key.encode(), hashlib.sha256).hexdigest()
 
 
 def _get_usage_collection():

@@ -5,6 +5,7 @@ import hmac
 import hashlib
 import logging
 import os
+import base64
 from datetime import datetime
 
 from services.factory import ServiceFactory
@@ -13,6 +14,36 @@ from exceptions.base_exception import BaseAIReviewerException
 logger = logging.getLogger("refactorai.github")
 
 github_bp = Blueprint('github_bp', __name__)
+
+
+def _get_fernet():
+    """Return a Fernet cipher derived from SECRET_KEY, or None if key is unset/default."""
+    try:
+        from cryptography.fernet import Fernet
+        secret = os.getenv('SECRET_KEY', '')
+        if not secret or secret in ('dev-secret-key', 'dev-secret-key-change-in-production'):
+            return None
+        key_bytes = hashlib.sha256(secret.encode()).digest()
+        return Fernet(base64.urlsafe_b64encode(key_bytes))
+    except Exception:
+        return None
+
+
+def _encrypt_token(token: str) -> str:
+    cipher = _get_fernet()
+    if cipher is None:
+        return token
+    return cipher.encrypt(token.encode()).decode()
+
+
+def _decrypt_token(value: str) -> str:
+    cipher = _get_fernet()
+    if cipher is None:
+        return value
+    try:
+        return cipher.decrypt(value.encode()).decode()
+    except Exception:
+        return value  # legacy plaintext token
 
 # Get service instance (GitHub operations may use AuthService for user management)
 auth_service = ServiceFactory.get_service('auth')
@@ -58,7 +89,7 @@ def connect_github():
             'user_id': user_oid,
             'github_user_id': user_data['id'],
             'github_username': user_data['login'],
-            'access_token': github_token,
+            'access_token': _encrypt_token(github_token),
             'is_active': True,
             'updated_at': datetime.utcnow()
         }
@@ -101,8 +132,8 @@ def get_repositories():
     if not integration or not integration.get('access_token'):
         return jsonify({'error': 'GitHub not connected. Please connect your account in Settings.'}), 400
     
-    github_token = integration.get('access_token')
-    
+    github_token = _decrypt_token(integration.get('access_token', ''))
+
     # Get query parameters
     page = request.args.get('page', 1, type=int)
     per_page = request.args.get('per_page', 30, type=int)
@@ -167,13 +198,13 @@ def get_repository_files(owner, repo):
     if not integration or not integration.get('access_token'):
         return jsonify({'error': 'GitHub not connected'}), 400
         
-    github_token = integration.get('access_token')
-    
+    github_token = _decrypt_token(integration.get('access_token', ''))
+
     headers = {
         'Authorization': f'token {github_token}',
         'Accept': 'application/vnd.github.v3+json'
     }
-    
+
     try:
         url = f'https://api.github.com/repos/{owner}/{repo}/contents/{path}'
         response = requests.get(url, headers=headers)
@@ -209,11 +240,13 @@ def get_repository_files(owner, repo):
         return jsonify({'error': f'Error fetching repository contents: {str(e)}'}), 500
 
 def _get_github_token(user_id):
-    """Retrieve the stored GitHub access token for a user."""
+    """Retrieve and decrypt the stored GitHub access token for a user."""
     from utils.mongodb_utils import get_github_integrations_collection
     from bson import ObjectId
     integration = get_github_integrations_collection().find_one({'user_id': ObjectId(user_id)})
-    return integration.get('access_token') if integration else None
+    if not integration:
+        return None
+    return _decrypt_token(integration.get('access_token', ''))
 
 
 def _github_headers(token):
@@ -412,7 +445,7 @@ def github_webhook():
                         integration = get_github_integrations_collection().find_one(
                             {'user_id': ObjectId(uid)}
                         )
-                        token = integration.get('access_token') if integration else None
+                        token = _decrypt_token(integration.get('access_token', '')) if integration else None
                         if not token:
                             return
 

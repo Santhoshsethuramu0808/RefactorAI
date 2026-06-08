@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNotifications } from './NotificationSystem';
 import Layout from './Layout';
-import api, { clearApiCache, subscriptionAPI } from '../services/api';
+import { clearApiCache, subscriptionAPI } from '../services/api';
 import {
   FaCrown,
   FaRocket,

@@ -146,3 +146,4 @@ tmp_check_users.py
 # Build artifacts and zips
 stitch/
 stitch.zip
+.vercel

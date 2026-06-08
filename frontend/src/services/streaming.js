@@ -32,11 +32,15 @@ class StreamingService {
       this.eventSource = null;
     }
 
-    // EventSource cannot send Authorization headers, so we pass the token
-    // as a query parameter for authentication.
+    // EventSource cannot send Authorization headers.
+    // We briefly set a non-httpOnly cookie so Flask-JWT-Extended can read it via
+    // its cookie location, then clear it once the connection is open.
     const apiBase = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
     const token = localStorage.getItem('access_token') || '';
-    const url = `${apiBase}/streaming/review/${reviewId}?token=${encodeURIComponent(token)}`;
+    if (token) {
+      document.cookie = `access_token_cookie=${encodeURIComponent(token)}; path=/; SameSite=Strict`;
+    }
+    const url = `${apiBase}/streaming/review/${reviewId}`;
     this.eventSource = new EventSource(url, { withCredentials: true });
 
     this.eventSource.onopen = () => {
@@ -109,6 +113,8 @@ class StreamingService {
       this.eventSource.close();
       this.eventSource = null;
     }
+    // Clear the temporary SSE auth cookie
+    document.cookie = 'access_token_cookie=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; SameSite=Strict';
     this.connectionParams = null;
     this.reconnectAttempts = 0;
   }
