@@ -19,7 +19,6 @@ from utils.mongodb_utils import (
     UserDocument
 )
 from utils.audit_logger import log_subscription_action, AuditAction
-from utils.pdf_generator import generate_invoice_pdf
 from exceptions.service_exceptions import ValidationError, NotFoundError
 
 
@@ -369,7 +368,8 @@ class SubscriptionService:
 
         # Generate and store PDF
         try:
-            pdf_path = generate_invoice_pdf(invoice_data)
+            from utils.pdf_generator import generate_invoice_pdf as _gen_pdf
+            pdf_path = _gen_pdf(invoice_data)
             # Update invoice with PDF path
             get_invoices_collection().update_one(
                 {'_id': inv_id},

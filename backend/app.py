@@ -17,10 +17,6 @@ import logging
 import time
 import uuid
 import json
-from reportlab.lib.pagesizes import letter
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
-from reportlab.lib.styles import getSampleStyleSheet
-import io
 
 # Import and register blueprints
 from routes.auth import auth_bp
@@ -76,9 +72,12 @@ def configure_logging():
     handlers = [logging.StreamHandler()]
 
     if log_file:
-        log_path = os.path.abspath(os.path.join(os.path.dirname(os.path.dirname(__file__)), log_file))
-        os.makedirs(os.path.dirname(log_path), exist_ok=True)
-        handlers.append(logging.FileHandler(log_path, encoding='utf-8'))
+        try:
+            log_path = os.path.abspath(os.path.join(os.path.dirname(os.path.dirname(__file__)), log_file))
+            os.makedirs(os.path.dirname(log_path), exist_ok=True)
+            handlers.append(logging.FileHandler(log_path, encoding='utf-8'))
+        except OSError:
+            pass  # Read-only filesystem (e.g. Vercel) — skip file logging
 
     logging.basicConfig(
         level=log_level,
@@ -93,12 +92,16 @@ logger.info("Application logging initialized")
 
 app = Flask(__name__)
 
-# Configure CORS
-cors_origins = os.getenv('CORS_ORIGINS', '*').split(',')
+# Configure CORS — never default to wildcard when credentials are enabled
+cors_origins = [o.strip() for o in os.getenv('CORS_ORIGINS', 'http://localhost:3000').split(',') if o.strip()]
 CORS(app, origins=cors_origins, supports_credentials=True)
 
-# Enable gzip compression
-Compress(app)
+# Gzip compression — disabled on Vercel (its CDN handles it; Flask-Compress
+# wraps responses in a streaming generator that confuses Vercel's WSGI adapter)
+# VERCEL_ENV is set at runtime ('production'/'preview'/'development'); VERCEL=1 is build-only
+_vercel_env = os.getenv('VERCEL_ENV', '').strip() or os.getenv('VERCEL', '').strip()
+if not _vercel_env:
+    Compress(app)
 
 # Custom key function that excludes OPTIONS requests from rate limiting
 def get_key_if_not_options():
@@ -106,15 +109,17 @@ def get_key_if_not_options():
         return None
     return get_remote_address()
 
-# Initialize rate limiter - use Redis when configured, fall back to memory for dev
+# Initialize rate limiter — skip on Vercel (serverless, stateless per-invocation)
 _redis_url = os.getenv('REDIS_URL', '').strip()
-limiter = Limiter(
-    app=app,
-    key_func=get_key_if_not_options,
-    # default_limits=["200 per day", "50 per hour"],
-    storage_uri=_redis_url if _redis_url else "memory://",
-    strategy="fixed-window"
-)
+if _vercel_env:
+    limiter = Limiter(key_func=get_key_if_not_options)  # no app, disabled
+else:
+    limiter = Limiter(
+        app=app,
+        key_func=get_key_if_not_options,
+        storage_uri=_redis_url if _redis_url else "memory://",
+        strategy="fixed-window"
+    )
 
 # Exempt OPTIONS requests globally
 @app.before_request
@@ -141,26 +146,33 @@ cache = Cache(app)
 app.config['JWT_TOKEN_LOCATION'] = ['headers', 'cookies']
 app.config['JWT_HEADER_NAME'] = 'Authorization'
 app.config['JWT_HEADER_TYPE'] = 'Bearer'
-app.config['JWT_COOKIE_SECURE'] = os.getenv('JWT_COOKIE_SECURE', 'false').lower() == 'true'
+_is_production = os.getenv('FLASK_ENV', 'production') == 'production' or os.getenv('VERCEL_ENV', '') == 'production'
+app.config['JWT_COOKIE_SECURE'] = os.getenv('JWT_COOKIE_SECURE', 'true' if _is_production else 'false').lower() == 'true'
 app.config['JWT_COOKIE_SAMESITE'] = 'Lax'
 app.config['JWT_REFRESH_COOKIE_PATH'] = '/api/auth/refresh'
 app.config['JWT_REFRESH_CSRF_PROTECTED'] = True
 
-# Secrets
-app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'dev-secret-key')
-app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'dev-jwt-secret-key')
+# Secrets — crash on startup if unset in production rather than using insecure defaults
+_flask_env = os.getenv('FLASK_ENV', 'production')
+_secret_key = os.getenv('SECRET_KEY', '')
+_jwt_secret = os.getenv('JWT_SECRET_KEY', '')
+if _flask_env == 'production' and (not _secret_key or not _jwt_secret):
+    raise RuntimeError('SECRET_KEY and JWT_SECRET_KEY must be set in production')
+app.config['SECRET_KEY'] = _secret_key or 'dev-secret-key'
+app.config['JWT_SECRET_KEY'] = _jwt_secret or 'dev-jwt-secret-key'
 
 # MongoDB
 MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://localhost:27017/')
 MONGODB_DB_NAME = os.getenv('MONGODB_DB_NAME', 'ai_code_reviewer')
 
-if os.getenv('VERCEL_ENV') != 'production':
-    print(f"Using MongoDB URI: {MONGODB_URI}")
-    print(f"Using MongoDB Database: {MONGODB_DB_NAME}")
+logger.debug("MongoDB database: %s", MONGODB_DB_NAME)
 
 app.config['UPLOAD_FOLDER'] = 'uploads'
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
-os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+try:
+    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+except OSError:
+    pass  # Read-only filesystem (e.g. Vercel) — uploads not supported
 
 # JWT utilities
 jwt = JWTManager(app)
@@ -236,16 +248,19 @@ app.register_blueprint(bulk_review_bp, url_prefix='/api/bulk-review')
 # the scheduler only in the child (or in any non-reloader production environment).
 _werkzeug_child = os.environ.get('WERKZEUG_RUN_MAIN') == 'true'
 _flask_debug = os.environ.get('FLASK_DEBUG', '0') in ('1', 'true')
-if _werkzeug_child or not _flask_debug:
+# Vercel serverless: skip the background scheduler — daemon threads don't persist
+# between invocations and spawning one during cold-start destabilises the runtime.
+if not _vercel_env and (_werkzeug_child or not _flask_debug):
     try:
         from services.scheduler_service import scheduler_service
         scheduler_service.start()
     except Exception as _sched_err:
         logger.warning(f"Failed to start scheduler: {_sched_err}")
 
-# Exemptions
-limiter.exempt(ai_generator_bp)
-limiter.exempt(github_bp)
+# Exemptions (only meaningful when limiter is attached to app)
+if not _vercel_env:
+    limiter.exempt(ai_generator_bp)
+    limiter.exempt(github_bp)
 
 # Error handlers
 @app.errorhandler(400)
@@ -271,54 +286,6 @@ def handle_unexpected_error(error):
         logging.error(f"Failed to write error log: {log_error}")
     logging.critical(f"Unexpected error: {error}")
     return jsonify({'error': 'Internal server error', 'message': 'An unexpected error occurred'}), 500
-
-# ============================================
-# API Endpoint Aliases for Demo Compatibility
-# These routes map documented paths to actual implementation
-# ============================================
-
-@app.route('/api/reviews', methods=['POST'])
-def reviews_alias_submit():
-    """
-    Alias: POST /api/reviews -> POST /api/reviews/submit
-    Maps documented path to actual implementation
-    """
-    from flask import redirect, request as req
-
-    # For demo: redirect to the actual implementation endpoint
-    # This ensures documentation stays valid while implementation uses different paths
-    return redirect('/api/reviews/submit', code=307) if not req.is_json else None
-
-
-@app.route('/api/reviews/<id>', methods=['GET'])
-def reviews_alias_get(id):
-    """
-    Alias: GET /api/reviews/:id -> GET /api/reviews/submission/:id
-    Maps documented path to actual implementation
-    """
-    from flask import redirect
-    return redirect(f'/api/reviews/submission/{id}', code=307)
-
-
-@app.route('/api/reviews/<id>/results', methods=['GET'])
-def reviews_alias_results(id):
-    """
-    Alias: GET /api/reviews/:id/results -> GET /api/reviews/report/<id>
-    Maps documented path to actual implementation
-    """
-    from flask import redirect
-    return redirect(f'/api/reviews/report/{id}', code=307)
-
-
-@app.route('/api/streaming/review/<id>', methods=['GET'])
-def streaming_alias(id):
-    """
-    Alias: GET /api/streaming/review/:id -> GET /api/reviews/review/<id>/stream
-    Maps documented path to actual implementation
-    """
-    from flask import redirect
-    return redirect(f'/api/reviews/review/{id}/stream', code=307)
-
 
 # ============================================
 # Health Check Endpoint
